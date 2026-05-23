@@ -7,29 +7,316 @@
 // --- 1. Global Application State ---
 const state = {
   currentTab: 'home',
-  isMember: false, // Simulated Member state (toggled via blog header switch)
-  guestCount: 30,  // Guest count slider state
+  currentUser: JSON.parse(localStorage.getItem('yori_current_user') || 'null'),
+  get isMember() {
+    return this.currentUser !== null;
+  },
+  set isMember(val) {
+    if (val) {
+      if (!this.currentUser) {
+        this.currentUser = { username: 'user', name: '일반회원', role: 'member' };
+        localStorage.setItem('yori_current_user', JSON.stringify(this.currentUser));
+      }
+    } else {
+      this.currentUser = null;
+      localStorage.removeItem('yori_current_user');
+    }
+  },
+  guestCount: parseInt(JSON.parse(localStorage.getItem('yori_slider_settings') || '{"defaultVal": 30}').defaultVal || 30),  // Guest count slider state
   selectedCourse: 'premium', // sori (30,000), premium (50,000), luxury (75,000)
   selectedOptions: [], // Additional premium catering options
-  eventType: 'corporate', // corporate, baby, wedding, private
+  eventType: JSON.parse(localStorage.getItem('yori_event_types') || '[{"code":"corporate"}]')[0].code, // Default to first event type
   blogFilter: 'all',  // all, tip, recipe, story, review
   blogSearch: '',     // Real-time blog search string
   reservations: JSON.parse(localStorage.getItem('yori_reservations') || '[]')
 };
 
-// Pricing Constants
+// --- 1.1 Local Storage Dynamic Databases & Schemas ---
+const DEFAULT_COURSES = [
+  {
+    code: 'sori',
+    title: '소리 코스 (Sori Course)',
+    badge: '실속 한식 한 상',
+    price: 30000,
+    desc: '소규모 동창회, 가족 모임, 홈파티 등에 적합하며, 따뜻한 밥과 제철 찬 5종, 비법 갈비찜이 정갈하게 조화된 알찬 대표 실속 요금제입니다.',
+    highlights: ["과일 연육 갈비찜", "제철 맑은 나물 국", "산지 제철 무침 5종", "가마솥 기마 찰밥"],
+    image: './assets/neat_catering_setup.png',
+    tag: '소형 모임 • 홈파티 최적'
+  },
+  {
+    code: 'premium',
+    title: '요리 코스 (Yori Course)',
+    badge: '베스트셀러 명품 한 상',
+    price: 50000,
+    desc: '기업 연회, 디자인 바이어 리셉션, 하우스 돌잔치 등에서 극찬을 받는 시그니처 코스로 참나무 떡갈비와 배숙 등 정과 요리가 제공됩니다.',
+    highlights: ["참나무 숯불 떡갈비", "제철 해풍 달래 두부선", "홍해삼 도라지 누름적", "수제 배숙과 한과 디저트"],
+    image: './assets/neat_catering_setup.png',
+    tag: '요리소리 베스트 시그니처 코스'
+  },
+  {
+    code: 'luxury',
+    title: '명품 코스 (Myeongpum)',
+    badge: '최고급 VIP 전통 잔치',
+    price: 75000,
+    desc: '격조 높은 전통 예식, 소규모 칠순/팔순 잔치, VIP 연회에 최고의 어울림을 제공하며 자연송이 숯불 떡갈비와 전통 꽃 떡 디저트가 포함된 궁중 연찬입니다.',
+    highlights: ["숯불 떡갈비와 자연송이 구이", "지리산 참두릅 밀쌈", "어수리나물 가마솥 찰밥", "백잣 소리 꽃 떡과 약식"],
+    image: './assets/hero_neat_table.png',
+    tag: '최고의 품격 최고급 궁중 연회'
+  }
+];
+
+const DEFAULT_MENU_ITEMS = [
+  { id: 'a1', title: '계절 해풍 달래 두부선', category: 'appetizer', desc: '태안 해풍을 맞고 자란 단단한 달래를 곱게 빻아, 국산 콩으로 손수 만든 온두부 위에 알싸하게 올린 전통 웰컴 전채요리입니다.', ingredients: '국산백태콩, 태안 달래, 전통 압착 참기름, 실고추, 유기농 3년 천일염 된장 소스', image: './assets/neat_dish.png' },
+  { id: 'a2', title: '지리산 참두릅 밀쌈과 죽순 생채', category: 'appetizer', desc: '초봄 이슬을 머금고 채취한 지리산 참두릅을 가볍게 데쳐, 얇고 부드럽게 구운 밀전병에 감싸 고소한 겨자 즙 소스에 찍어 먹는 단아한 전채입니다.', ingredients: '참두릅, 담양 죽순, 국산 밀가루, 백잣, 유자청 겨자 소스', image: './assets/neat_dish.png' },
+  { id: 'm1', title: '비법 양념 과일 연육 갈비찜', category: 'main', desc: '엄선된 일등급 소갈비를 자연 과일 즙(신고배, 부사사과) 양념에 48시간 저온 숙성하여 가마솥에서 세 번 끓여 맑게 굳힌 소기름을 완벽히 수거해 낸 요리소리 부동의 명품 시그니처 찜 요리입니다.', ingredients: '소갈비(초이스 이상), 성주 신고배, 충주 부사사과, 괴산 전통 양조간장, 국산 밤, 대추, 고명 은행', image: './assets/neat_dish.png' },
+  { id: 'm2', title: '참나무 숯불 떡갈비와 자연송이 구이', category: 'main', desc: '소고기 갈빗살을 칼맛으로 곱게 다져 전통 떡갈비 양념에 버무린 뒤, 참나무 숯불에서 노릇하게 굽고 향긋한 자연송이를 얇게 저며 곁들인 최고급 육류 요리입니다.', ingredients: '국산 소갈빗살, 자연산 송이버섯, 괴산 한식 간장, 자연 꿀, 찹쌀가루', image: './assets/neat_dish.png' },
+  { id: 's1', title: '어수리나물 가마솥 찰밥과 된장 조치', category: 'side', desc: '지리산 심산유곡에서 자란 영양 가득한 어수리나물을 유기농 찹쌀과 함께 가마솥에서 지어낸 향긋한 밥에 깊고 구수한 전통 3년 항아리 된장찌개를 곁들인 식사입니다.', ingredients: '지리산 야생 어수리나물, 김포 DMZ 청정 찹쌀, 괴산 옹기 된장, 청양 무', image: './assets/neat_dish.png' },
+  { id: 's2', title: '홍해삼 도라지 누름적', category: 'side', desc: '신선한 서해안 홍해삼과 단단한 국산 영주 도라지, 소고기를 꼬치에 정갈하게 끼워 지진 후, 담백한 특제 한식 소스를 올려 구워낸 고급 찬류입니다.', ingredients: '서해안 해삼, 영주 소백산 백도라지, 횡성 소고기 홍두깨살, 대파, 멥쌀가루', image: './assets/neat_dish.png' },
+  { id: 'd1', title: '전통 꿀 배숙과 꽃곶감 쌈', category: 'dessert', desc: '단단하고 달콤한 가을 신고배 속을 파내어 계피, 통후추, 자연 생강과 꿀을 넣고 맑게 조려낸 전통 차가운 화채와 호두를 둥글게 감싼 명품 꽃곶감 수제 한과 디저트입니다.', ingredients: '신고배, 영동 곶감, 가평 황잣, 토종 꿀, 경북 봉화 호두, 베트남 계피', image: './assets/neat_dish.png' },
+  { id: 'd2', title: '백잣 소리 꽃 떡과 약식', category: 'dessert', desc: '가평 천연 잣가루를 곱게 내어 꽃 모양으로 단정하게 지져낸 전통 찹쌀 화전과 대추 즙으로 풍미를 낸 전통 약식 모둠입니다.', ingredients: '가평 백잣, 국산 찹쌀가루, 유기농 식용국화꽃, 대추 고, 참기름', image: './assets/neat_dish.png' }
+];
+
+const COURSES = [];
+const ALL_MENU_ITEMS = [];
+
+// Local Storage Uploaded Images persistent array
+function getUploadedImages() {
+  return JSON.parse(localStorage.getItem('yori_uploaded_images') || '[]');
+}
+
+function addUploadedImage(dataUrl) {
+  const images = getUploadedImages();
+  if (!images.includes(dataUrl)) {
+    images.push(dataUrl);
+    localStorage.setItem('yori_uploaded_images', JSON.stringify(images));
+  }
+}
+
+// Reusable dynamic image selector and uploader
+function renderImageSelector(containerId, inputName, selectValue) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  
+  const presets = [
+    { value: './assets/neat_dish.png', label: '정갈한 요리' },
+    { value: './assets/neat_catering_setup.png', label: '기업 연회' },
+    { value: './assets/hero_neat_table.png', label: '전통 한상' }
+  ];
+  
+  const uploaded = getUploadedImages();
+  
+  let html = '';
+  
+  // 1. Fixed presets
+  presets.forEach(p => {
+    const isChecked = selectValue === p.value || (!selectValue && p.value === './assets/neat_dish.png') ? 'checked' : '';
+    html += `
+      <label class="img-option">
+        <input type="radio" name="${inputName}" value="${p.value}" ${isChecked}>
+        <div class="img-preview-box">
+          <img src="${p.value}" alt="${p.label}">
+          <span>${p.label}</span>
+        </div>
+      </label>
+    `;
+  });
+  
+  // 2. Custom local uploaded images
+  uploaded.forEach((imgUrl, index) => {
+    const isChecked = selectValue === imgUrl ? 'checked' : '';
+    html += `
+      <label class="img-option">
+        <input type="radio" name="${inputName}" value="${imgUrl}" ${isChecked}>
+        <div class="img-preview-box">
+          <img src="${imgUrl}" alt="업로드 이미지 ${index + 1}">
+          <span>사진 ${index + 1}</span>
+        </div>
+      </label>
+    `;
+  });
+  
+  // 3. '직접 입력' (🔗 Link Icon) Local photo uploader block
+  html += `
+    <div class="img-option upload-action-box" id="${containerId}-upload-box">
+      <div class="img-preview-box">
+        <div class="custom-url-icon">🔗</div>
+        <span>직접 입력</span>
+      </div>
+    </div>
+  `;
+  
+  container.innerHTML = html;
+  
+  // Bind file dialog on '직접 입력' button click
+  const uploadBox = document.getElementById(`${containerId}-upload-box`);
+  if (uploadBox) {
+    uploadBox.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = 'image/*';
+      fileInput.style.display = 'none';
+      fileInput.onchange = (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+        
+        if (file.size > 1.5 * 1024 * 1024) {
+          alert('이미지 파일 크기가 지나치게 큽니다. 1.5MB 이하의 사진만 업로드 가능합니다.');
+          return;
+        }
+        
+        const reader = new FileReader();
+        reader.onload = (readerEvent) => {
+          const dataUrl = readerEvent.target.result;
+          addUploadedImage(dataUrl);
+          
+          // Re-render and select new upload
+          renderImageSelector(containerId, inputName, dataUrl);
+        };
+        reader.readAsDataURL(file);
+      };
+      fileInput.click();
+    });
+  }
+}
+
+function initCoursesDB() {
+  if (!localStorage.getItem('yori_courses')) {
+    localStorage.setItem('yori_courses', JSON.stringify(DEFAULT_COURSES));
+  }
+  let savedCourses = JSON.parse(localStorage.getItem('yori_courses'));
+  
+  // Auto-correct broken catering_setup path in saved courses if any
+  let mutated = false;
+  savedCourses = savedCourses.map(c => {
+    if (c.image === './assets/catering_setup.png') {
+      c.image = './assets/neat_catering_setup.png';
+      mutated = true;
+    }
+    return c;
+  });
+  if (mutated) {
+    localStorage.setItem('yori_courses', JSON.stringify(savedCourses));
+  }
+  
+  COURSES.length = 0;
+  COURSES.push(...savedCourses);
+}
+
+function saveCoursesToDB() {
+  localStorage.setItem('yori_courses', JSON.stringify(COURSES));
+}
+
+function getCoursePrice(code) {
+  const course = COURSES.find(c => c.code === code);
+  return course ? course.price : 0;
+}
+
+function initMenuItemsDB() {
+  if (!localStorage.getItem('yori_menu_items')) {
+    localStorage.setItem('yori_menu_items', JSON.stringify(DEFAULT_MENU_ITEMS));
+  }
+  const savedItems = JSON.parse(localStorage.getItem('yori_menu_items'));
+  ALL_MENU_ITEMS.length = 0;
+  ALL_MENU_ITEMS.push(...savedItems);
+}
+
+function saveMenuItemsToDB() {
+  localStorage.setItem('yori_menu_items', JSON.stringify(ALL_MENU_ITEMS));
+}
+
+function getMenuItemsByCategory(cat) {
+  return ALL_MENU_ITEMS.filter(item => item.category === cat);
+}
+
+// Pricing Getters (Backwards-compatibility wrappers)
 const COURSE_PRICES = {
-  sori: 30000,
-  premium: 50000,
-  luxury: 75000
+  get sori() { return getCoursePrice('sori'); },
+  get premium() { return getCoursePrice('premium'); },
+  get luxury() { return getCoursePrice('luxury'); }
 };
 
-const EXTRA_OPTIONS = {
+const MENU_ITEMS = {
+  get appetizer() { return getMenuItemsByCategory('appetizer'); },
+  get main() { return getMenuItemsByCategory('main'); },
+  get side() { return getMenuItemsByCategory('side'); },
+  get dessert() { return getMenuItemsByCategory('dessert'); }
+};
+
+const DEFAULT_EXTRA_OPTIONS = {
   liveChef: { id: 'liveChef', name: '현장 라이브 셰프 즉석 조리', type: 'fixed', price: 200000, desc: '베테랑 조리장이 현장에서 즉석 전과 구이를 대접합니다.' },
   traditionalWine: { id: 'traditionalWine', name: '전통주 소믈리에 페어링', type: 'perGuest', price: 8000, desc: '명품 전통주와 막걸리를 음식에 맞게 페어링합니다.' },
   flowerDeco: { id: 'flowerDeco', name: '생화 테이블 데코레이션', type: 'fixed', price: 150000, desc: '정갈한 도자기와 계절 생화로 품격 있는 식탁을 꾸밉니다.' },
   teaCeremony: { id: 'teaCeremony', name: '식후 프리미엄 다도 체험', type: 'perGuest', price: 10000, desc: '엄선된 전통 유기농 차와 한과를 식사 후 대접합니다.' }
 };
+
+const EXTRA_OPTIONS = {};
+
+const DEFAULT_EVENT_TYPES = [
+  { code: 'corporate', label: '기업 연찬회' },
+  { code: 'baby', label: '가족 돌잔치' },
+  { code: 'wedding', label: '하우스 웨딩' },
+  { code: 'private', label: '프라이빗 홈파티' }
+];
+
+const EVENT_TYPES = [];
+
+const DEFAULT_SLIDER_SETTINGS = { min: 10, max: 200, step: 5, defaultVal: 30 };
+const SLIDER_SETTINGS = {};
+
+const DEFAULT_BOOKING_FIELDS = [
+  { id: 'name', label: '예약자명', type: 'text', placeholder: '홍길동', required: true, enabled: true, width: 'half', options: '' },
+  { id: 'phone', label: '연락처', type: 'tel', placeholder: '010-0000-0000', required: true, enabled: true, width: 'half', options: '' },
+  { id: 'date', label: '행사 희망 날짜', type: 'date', placeholder: '', required: true, enabled: true, width: 'half', options: '' },
+  { id: 'time', label: '서빙 시작 희망 시간', type: 'select', placeholder: '', required: true, enabled: true, width: 'half', options: '11:30|오전 11시 30분 (점심),12:30|오후 12시 30분 (점심),13:30|오후 1시 30분 (점심),17:30|오후 5시 30분 (저녁),18:30|오후 6시 30분 (저녁),19:30|오후 7시 30분 (저녁)' },
+  { id: 'address', label: '행사 장소 주소 (자택 또는 대관 행사장)', type: 'text', placeholder: '서울특별시 종로구 삼청로 12 갤러리 2층', required: true, enabled: true, width: 'full', options: '' },
+  { id: 'requests', label: '추가 특별 요청 사항 (원하는 음식 조절, 못 드시는 식재료 피드백 등)', type: 'textarea', placeholder: '참석 내빈 중 땅콩 알레르기가 있으신 분이 계십니다. 혹은 싱겁게 조리를 요청합니다.', required: false, enabled: true, width: 'full', options: '' }
+];
+
+const BOOKING_FIELDS = [];
+
+function initEstimateDB() {
+  // 1. EXTRA_OPTIONS
+  if (!localStorage.getItem('yori_extra_options')) {
+    localStorage.setItem('yori_extra_options', JSON.stringify(DEFAULT_EXTRA_OPTIONS));
+  }
+  const savedOptions = JSON.parse(localStorage.getItem('yori_extra_options'));
+  Object.keys(EXTRA_OPTIONS).forEach(k => delete EXTRA_OPTIONS[k]);
+  Object.assign(EXTRA_OPTIONS, savedOptions);
+  
+  // 2. EVENT_TYPES
+  if (!localStorage.getItem('yori_event_types')) {
+    localStorage.setItem('yori_event_types', JSON.stringify(DEFAULT_EVENT_TYPES));
+  }
+  const savedTypes = JSON.parse(localStorage.getItem('yori_event_types'));
+  EVENT_TYPES.length = 0;
+  EVENT_TYPES.push(...savedTypes);
+  
+  // 3. SLIDER_SETTINGS
+  if (!localStorage.getItem('yori_slider_settings')) {
+    localStorage.setItem('yori_slider_settings', JSON.stringify(DEFAULT_SLIDER_SETTINGS));
+  }
+  const savedSettings = JSON.parse(localStorage.getItem('yori_slider_settings'));
+  Object.keys(SLIDER_SETTINGS).forEach(k => delete SLIDER_SETTINGS[k]);
+  Object.assign(SLIDER_SETTINGS, savedSettings);
+
+  // 4. BOOKING_FIELDS
+  if (!localStorage.getItem('yori_booking_fields')) {
+    localStorage.setItem('yori_booking_fields', JSON.stringify(DEFAULT_BOOKING_FIELDS));
+  }
+  const savedFields = JSON.parse(localStorage.getItem('yori_booking_fields'));
+  BOOKING_FIELDS.length = 0;
+  BOOKING_FIELDS.push(...savedFields);
+}
+
+function saveEstimateDB() {
+  localStorage.setItem('yori_extra_options', JSON.stringify(EXTRA_OPTIONS));
+  localStorage.setItem('yori_event_types', JSON.stringify(EVENT_TYPES));
+  localStorage.setItem('yori_slider_settings', JSON.stringify(SLIDER_SETTINGS));
+  localStorage.setItem('yori_booking_fields', JSON.stringify(BOOKING_FIELDS));
+}
 
 // --- 2. High-Quality Blog Dummy Data ---
 const BLOG_POSTS = [
@@ -216,28 +503,53 @@ const BLOG_POSTS = [
       찻잔에 차를 따를 때는 한 잔을 한 번에 다 채우지 않습니다. 손님들의 잔을 차례로 돌며 1/3씩, 다시 역순으로 돌며 1/3씩 채워 세 번에 걸쳐 나누어 따라냅니다. 이렇게 해야 모든 잔에 우러난 차의 첫 향, 중간 맛, 깊은 농도가 완벽하고 균일하게 분배되어 어느 누구의 잔도 싱겁거나 쓰지 않게 고르게 대접할 수 있습니다.</p>
       
       <p><strong>3. 찻잔을 건네고 받는 정갈한 몸가짐</strong><br>
-      다관에서 우린 잔을 손님께 대접할 때, 오른손으로는 찻잔의 가를 가볍게 쥐고 왼손 끝은 찻잔 밑바닥을 정갈하게 받쳐 드립니다. 차를 받는 손님 역시 두 손으로 받되, 차의 색을 눈으로 완벽히 즐긴 후 찻잔의 둥근 곡선을 만지며 온도를 손바닥으로 느끼고, 마지막으로 입안에 세 번에 나누어 향을 음미하며 마시는 것이 품격 높은 동양의 다도 정수입니다. 요리소리 VIP 패키지에서는 이 모든 다도 정수를 전문가의 시연과 함께 식탁 위에 완벽하게 재현해 드리고 있습니다.</p>
-    `,
-    isPremium: true,
-    author: "요리소리 다도 수석 강사",
-    date: "2026-05-02",
-    image: "./assets/hero_neat_table.png"
-  },
-  {
-    id: 8,
-    title: "[고객 후기] 부모님께 드리는 최고의 눈물겨운 칠순 헌정 선물, 프라이빗 소가족 홈파티 리뷰",
-    category: "review",
-    categoryName: "고객 후기",
-    summary: "코로나 이후 대형 식당 대관 대신 부모님 자택 안방에서 정갈하게 즐긴 명품 한식 케이터링 감동의 순간.",
-    content: `
-      <p>요리소리 케이터링은 대규모 야외연회뿐 아니라 단 10인의 직계 가족만을 위한 초소형 프라이빗 홈파티 한 상도 동일한 고품격 퀄리티로 대접하고 있습니다. 경기도 분당의 아파트 자택에서 부모님의 칠순을 축하드린 김영철 고객님의 감동적인 후기를 공유해 드립니다.</p>
-      
-      <p><strong>[김영철 고객님의 소중한 가족 후기]</strong></p>
-      <p>"올해 오월 어버이날을 겸해 칠순을 맞이하신 아버님을 모시고 친지들과 식사할 만한 룸 식당을 종로 일대로 알아보다가, 다리가 다소 불편하신 아버지 컨디션을 고려해 자택 안방에서 진행할 방법을 고민하던 중 요리소리 소규모 케이터링을 발견하게 되었습니다.</p>
-      
-      <p>집에서 하는 거라 혹시나 부엌이 엉망이 되거나 모양새가 빠지지 않을까 하는 아내의 걱정이 많았는데, 당일 행사 2시간 전 단정한 한복 스타일 유니폼을 입으신 요리소리 실장님과 조리사님이 방문하셔서 거실 테이블에 순백의 한지 러너를 깔고, 지리산 계절 꽃병을 세팅하는 순간 걱정은 환호성으로 바뀌었습니다.</p>
-      
-      <p>저희가 주문한 <strong>'소리 코스(Standard)'</strong>는 기본 코스임에도 불구하고 갈비찜의 부드러움과 신선한 나물, 도라지전의 정갈함이 일품이었습니다. 특히 아버님이 이가 약하셔서 질긴 고기를 전혀 못 드시는데, 갈비찜 고기가 입에 넣자마자 살살 녹는다며 밥 한 공기를 뚝딱 비우시는 모습에 눈시울이 붉어졌습니다.</p>
+      다관에서 우린 잔을 손님께 대접할 때, 오른손으로는 찻잔의 가를 가볍게 쥐고 왼손 끝은 찻잔 �    <!-- Home Recommended Courses Summary -->
+    <section class="section-padding home-courses">
+      <div class="container-inner">
+        <div class="section-header">
+          <span class="section-title-sub">RECOMMENDED COURSES</span>
+          <h2 class="section-title font-serif">추천 요금제 & 코스 한 상</h2>
+        </div>
+
+        <div class="home-courses-grid">
+          <!-- 1. 소리 코스 -->
+          <div class="course-home-card">
+            <img src="./assets/neat_catering_setup.png" alt="소리 코스 한 상" class="course-home-img">
+            <div class="course-home-body">
+              <span class="course-home-badge">실속 한식 한 상</span>
+              <h3 class="course-home-title font-serif">소리 코스 (Sori Course)</h3>
+              <p class="course-home-price">1인당 30,000원</p>
+              <p class="course-home-desc">소규모 동창회, 가족 모임, 홈파티 등에 적합하며, 따뜻한 밥과 제철 찬 5종, 비법 갈비찜이 정갈하게 조화된 알찬 대표 실속 요금제입니다.</p>
+              <button class="btn-course-explore font-serif" id="btn-explore-sori">자세히 보기 & 선택</button>
+            </div>
+          </div>
+
+          <!-- 2. 요리 코스 -->
+          <div class="course-home-card premium-glow" style="border: 2px solid var(--accent); box-shadow: var(--shadow-premium);">
+            <img src="./assets/neat_catering_setup.png" alt="요리 코스 한 상" class="course-home-img">
+            <div class="course-home-body">
+              <span class="course-home-badge" style="background: rgba(166, 75, 42, 0.1); color: var(--point-red);">베스트셀러 명품 한 상</span>
+              <h3 class="course-home-title font-serif">요리 코스 (Yori Course)</h3>
+              <p class="course-home-price">1인당 50,000원</p>
+              <p class="course-home-desc">기업 연회, 디자인 바이어 리셉션, 하우스 돌잔치 등에서 극찬을 받는 시그니처 코스로 참나무 떡갈비와 배숙 등 정과 요리가 제공됩니다.</p>
+              <button class="btn-course-explore font-serif" id="btn-explore-yori" style="background: var(--accent); color: #fff;">자세히 보기 & 선택</button>
+            </div>
+          </div>
+
+          <!-- 3. 명품 코스 -->
+          <div class="course-home-card">
+            <img src="./assets/neat_catering_setup.png" alt="명품 코스 한 상" class="course-home-img">
+            <div class="course-home-body">
+              <span class="course-home-badge">최고급 VIP 전통 잔치</span>
+              <h3 class="course-home-title font-serif">명품 코스 (Myeongpum)</h3>
+              <p class="course-home-price">1인당 75,000원</p>
+              <p class="course-home-desc">격조 높은 전통 예식, 소규모 칠순/팔순 잔치, VIP 연회에 최고의 어울림을 제공하며 자연송이 숯불 떡갈비와 전통 꽃 떡 디저트가 포함된 궁중 연찬입니다.</p>
+              <button class="btn-course-explore font-serif" id="btn-explore-luxury">자세히 보기 & 선택</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>살살 녹는다며 밥 한 공기를 뚝딱 비우시는 모습에 눈시울이 붉어졌습니다.</p>
       
       <p>집에 계시던 어머니 역시 식기 설거지와 음식 찌꺼기 뒷정리를 요리소리 측에서 살균 수거 봉지 속에 깔끔하게 가져가 주셔서 손에 물 한 방울 묻히지 않고 대접만 받으셨다며 생애 최고의 생신 선물이었다고 기뻐하셨습니다. 프라이빗 소규모 잔치를 고급스럽게 준비하고 싶으신 분들께 요리소리 한식 케이터링을 진심으로 강력 추천합니다!"</p>
     `,
@@ -248,48 +560,34 @@ const BLOG_POSTS = [
   }
 ];
 
-// --- 3. Menu Item Detail Data (Popup Info) ---
-const MENU_ITEMS = {
-  appetizer: [
-    { id: 'a1', title: '계절 해풍 달래 두부선', category: 'appetizer', desc: '태안 해풍을 맞고 자란 단단한 달래를 곱게 빻아, 국산 콩으로 손수 만든 온두부 위에 알싸하게 올린 전통 웰컴 전채요리입니다.', ingredients: '국산백태콩, 태안 달래, 전통 압착 참기름, 실고추, 유기농 3년 천일염 된장 소스', image: './assets/neat_dish.png' },
-    { id: 'a2', title: '지리산 참두릅 밀쌈과 죽순 생채', category: 'appetizer', desc: '초봄 이슬을 머금고 채취한 지리산 참두릅을 가볍게 데쳐, 얇고 부드럽게 구운 밀전병에 감싸 고소한 겨자 즙 소스에 찍어 먹는 단아한 전채입니다.', ingredients: '참두릅, 담양 죽순, 국산 밀가루, 백잣, 유자청 겨자 소스', image: './assets/neat_dish.png' }
-  ],
-  main: [
-    { id: 'm1', title: '비법 양념 과일 연육 갈비찜', category: 'main', desc: '엄선된 일등급 소갈비를 자연 과일 즙(신고배, 부사사과) 양념에 48시간 저온 숙성하여 가마솥에서 세 번 끓여 맑게 굳힌 소기름을 완벽히 수거해 낸 요리소리 부동의 명품 시그니처 찜 요리입니다.', ingredients: '소갈비(초이스 이상), 성주 신고배, 충주 부사사과, 괴산 전통 양조간장, 국산 밤, 대추, 고명 은행', image: './assets/neat_dish.png' },
-    { id: 'm2', title: '참나무 숯불 떡갈비와 자연송이 구이', category: 'main', desc: '소고기 갈빗살을 칼맛으로 곱게 다져 전통 떡갈비 양념에 버무린 뒤, 참나무 숯불에서 노릇하게 굽고 향긋한 자연송이를 얇게 저며 곁들인 최고급 육류 요리입니다.', ingredients: '국산 소갈빗살, 자연산 송이버섯, 괴산 한식 간장, 자연 꿀, 찹쌀가루', image: './assets/neat_dish.png' }
-  ],
-  side: [
-    { id: 's1', title: '어수리나물 가마솥 찰밥과 된장 조치', category: 'side', desc: '지리산 심산유곡에서 자란 영양 가득한 어수리나물을 유기농 찹쌀과 함께 가마솥에서 지어낸 향긋한 밥에 깊고 구수한 전통 3년 항아리 된장찌개를 곁들인 식사입니다.', ingredients: '지리산 야생 어수리나물, 김포 DMZ 청정 찹쌀, 괴산 옹기 된장, 청양 무', image: './assets/neat_dish.png' },
-    { id: 's2', title: '홍해삼 도라지 누름적', category: 'side', desc: '신선한 서해안 홍해삼과 단단한 국산 영주 도라지, 소고기를 꼬치에 정갈하게 끼워 지진 후, 담백한 특제 한식 소스를 올려 구워낸 고급 찬류입니다.', ingredients: '서해안 해삼, 영주 소백산 백도라지, 횡성 소고기 홍두깨살, 대파, 멥쌀가루', image: './assets/neat_dish.png' }
-  ],
-  dessert: [
-    { id: 'd1', title: '전통 꿀 배숙과 꽃곶감 쌈', category: 'dessert', desc: '단단하고 달콤한 가을 신고배 속을 파내어 계피, 통후추, 자연 생강과 꿀을 넣고 맑게 조려낸 전통 차가운 화채와 호두를 둥글게 감싼 명품 꽃곶감 수제 한과 디저트입니다.', ingredients: '신고배, 영동 곶감, 가평 황잣, 토종 꿀, 경북 봉화 호두, 베트남 계피', image: './assets/neat_dish.png' },
-    { id: 'd2', title: '백잣 소리 꽃 떡과 약식', category: 'dessert', desc: '가평 천연 잣가루를 곱게 내어 꽃 모양으로 단정하게 지져낸 전통 찹쌀 화전과 대추 즙으로 풍미를 낸 전통 약식 모둠입니다.', ingredients: '가평 백잣, 국산 찹쌀가루, 유기농 식용국화꽃, 대추 고, 참기름', image: './assets/neat_dish.png' }
-  ]
-};
-
 // Active Tab Menu Sub-category state
 let activeMenuCategory = 'appetizer';
 
 // --- 4. Main Controller Initialization ---
 document.addEventListener('DOMContentLoaded', () => {
+  initEstimateDB();
+  initCoursesDB();
+  initMenuItemsDB();
+  initUsersDB();
+  initBlogPostsDB();
   initRouter();
   initMobileDrawer();
+  initAuthUI();
+  initAuthEvents();
   renderApp(); // Load default view (Home)
 });
 
 // --- 5. Navigation Router Logic ---
 function initRouter() {
-  const navButtons = document.querySelectorAll('.nav-link, .logo, .cta-header, .cta-drawer, .drawer-link, .foot-link');
-  
-  navButtons.forEach(btn => {
-    btn.addEventListener('click', (e) => {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.nav-link, .logo, .cta-header, .cta-drawer, .drawer-link, .foot-link');
+    if (btn) {
       e.preventDefault();
       const tab = btn.getAttribute('data-tab');
       if (tab) {
         navigateTo(tab);
       }
-    });
+    }
   });
 }
 
@@ -301,7 +599,8 @@ function navigateTo(tabName) {
     home: '요리소리 - 정갈한 프리미엄 한식 케이터링',
     menu: '요리소리 코스 & 메뉴 안내 - 정갈한 3대 구성',
     booking: '요리소리 실시간 견적 및 예약 - 정산 시뮬레이션',
-    blog: '요리소리 매거진 블로그 - 푸드 매거진'
+    blog: '요리소리 매거진 블로그 - 푸드 매거진',
+    admin: '요리소리 관리자 페이지 - 통합 운영 대시보드'
   };
   document.title = titleMap[tabName] || '요리소리';
   
@@ -326,6 +625,9 @@ function navigateTo(tabName) {
 
   // Scroll to top smoothly
   window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // Re-render GNB tabs in case state changed
+  renderGNB();
 
   // Re-render dynamic main container
   renderApp();
@@ -354,6 +656,33 @@ function closeMobileDrawer() {
   document.body.style.overflow = 'auto';
 }
 
+// Dynamic GNB rendering based on roles
+function renderGNB() {
+  const isAdmin = state.currentUser && state.currentUser.role === 'admin';
+  
+  const navList = document.querySelector('#yori-nav .nav-list');
+  if (navList) {
+    navList.innerHTML = `
+      <li><button class="nav-link ${state.currentTab === 'home' ? 'active' : ''}" id="nav-home" data-tab="home">홈</button></li>
+      <li><button class="nav-link ${state.currentTab === 'menu' ? 'active' : ''}" id="nav-menu" data-tab="menu">코스 & 메뉴</button></li>
+      <li><button class="nav-link ${state.currentTab === 'booking' ? 'active' : ''}" id="nav-booking" data-tab="booking">실시간 견적 • 예약</button></li>
+      <li><button class="nav-link ${state.currentTab === 'blog' ? 'active' : ''}" id="nav-blog" data-tab="blog">요리소리 매거진</button></li>
+      ${isAdmin ? `<li><button class="nav-link ${state.currentTab === 'admin' ? 'active' : ''}" id="nav-admin" data-tab="admin" style="color: var(--point-red); font-weight: 600;">관리자 페이지</button></li>` : ''}
+    `;
+  }
+  
+  const drawerList = document.querySelector('.drawer-list');
+  if (drawerList) {
+    drawerList.innerHTML = `
+      <li><button class="drawer-link ${state.currentTab === 'home' ? 'active' : ''}" id="mob-home" data-tab="home">홈</button></li>
+      <li><button class="drawer-link ${state.currentTab === 'menu' ? 'active' : ''}" id="mob-menu" data-tab="menu">코스 & 메뉴</button></li>
+      <li><button class="drawer-link ${state.currentTab === 'booking' ? 'active' : ''}" id="mob-booking" data-tab="booking">실시간 견적 • 예약</button></li>
+      <li><button class="drawer-link ${state.currentTab === 'blog' ? 'active' : ''}" id="mob-blog" data-tab="blog">요리소리 매거진</button></li>
+      ${isAdmin ? `<li><button class="drawer-link ${state.currentTab === 'admin' ? 'active' : ''}" id="mob-admin" data-tab="admin" style="color: var(--point-red); font-weight: 600;">관리자 페이지</button></li>` : ''}
+    `;
+  }
+}
+
 // --- 7. Main Rendering Engine (SPA Routing Pages) ---
 function renderApp() {
   const container = document.getElementById('app-container');
@@ -378,6 +707,16 @@ function renderApp() {
       case 'blog':
         container.innerHTML = getBlogHTML();
         bindBlogEvents();
+        break;
+      case 'admin':
+        if (state.currentUser && state.currentUser.role === 'admin') {
+          container.innerHTML = getAdminHTML();
+          bindAdminEvents();
+        } else {
+          state.currentTab = 'home';
+          container.innerHTML = getHomeHTML();
+          bindHomeEvents();
+        }
         break;
       default:
         container.innerHTML = getHomeHTML();
@@ -468,41 +807,26 @@ function getHomeHTML() {
         </div>
 
         <div class="home-courses-grid">
-          <!-- 1. 소리 코스 -->
-          <div class="course-home-card">
-            <img src="./assets/catering_setup.png" alt="소리 코스 한 상" class="course-home-img">
-            <div class="course-home-body">
-              <span class="course-home-badge">실속 한식 한 상</span>
-              <h3 class="course-home-title font-serif">소리 코스 (Sori Course)</h3>
-              <p class="course-home-price">1인당 30,000원</p>
-              <p class="course-home-desc">소규모 동창회, 가족 모임, 홈파티 등에 적합하며, 따뜻한 밥과 제철 찬 5종, 비법 갈비찜이 정갈하게 조화된 알찬 대표 실속 요금제입니다.</p>
-              <button class="btn-course-explore font-serif" id="btn-explore-sori">자세히 보기 & 선택</button>
-            </div>
-          </div>
-
-          <!-- 2. 요리 코스 -->
-          <div class="course-home-card premium-glow" style="border: 2px solid var(--accent); box-shadow: var(--shadow-premium);">
-            <img src="./assets/catering_setup.png" alt="요리 코스 한 상" class="course-home-img">
-            <div class="course-home-body">
-              <span class="course-home-badge" style="background: rgba(166, 75, 42, 0.1); color: var(--point-red);">베스트셀러 명품 한 상</span>
-              <h3 class="course-home-title font-serif">요리 코스 (Yori Course)</h3>
-              <p class="course-home-price">1인당 50,000원</p>
-              <p class="course-home-desc">기업 연회, 디자인 바이어 리셉션, 하우스 돌잔치 등에서 극찬을 받는 시그니처 코스로 참나무 떡갈비와 배숙 등 정과 요리가 제공됩니다.</p>
-              <button class="btn-course-explore font-serif" id="btn-explore-yori" style="background: var(--accent); color: #fff;">자세히 보기 & 선택</button>
-            </div>
-          </div>
-
-          <!-- 3. 명품 코스 -->
-          <div class="course-home-card">
-            <img src="./assets/catering_setup.png" alt="명품 코스 한 상" class="course-home-img">
-            <div class="course-home-body">
-              <span class="course-home-badge">최고급 VIP 전통 잔치</span>
-              <h3 class="course-home-title font-serif">명품 코스 (Myeongpum)</h3>
-              <p class="course-home-price">1인당 75,000원</p>
-              <p class="course-home-desc">격조 높은 전통 예식, 소규모 칠순/팔순 잔치, VIP 연회에 최고의 어울림을 제공하며 자연송이 숯불 떡갈비와 전통 꽃 떡 디저트가 포함된 궁중 연찬입니다.</p>
-              <button class="btn-course-explore font-serif" id="btn-explore-luxury">자세히 보기 & 선택</button>
-            </div>
-          </div>
+          ${COURSES.map(course => {
+            const isPremium = course.code === 'premium';
+            const cardStyle = isPremium ? `style="border: 2px solid var(--accent); box-shadow: var(--shadow-premium);"` : '';
+            const cardClass = isPremium ? 'course-home-card premium-glow' : 'course-home-card';
+            const badgeStyle = isPremium ? `style="background: rgba(166, 75, 42, 0.1); color: var(--point-red);"` : '';
+            const btnStyle = isPremium ? `style="background: var(--accent); color: #fff;"` : '';
+            
+            return `
+              <div class="${cardClass}" ${cardStyle}>
+                <img src="${course.image}" alt="${course.title}" class="course-home-img">
+                <div class="course-home-body">
+                  <span class="course-home-badge" ${badgeStyle}>${course.badge}</span>
+                  <h3 class="course-home-title font-serif">${course.title}</h3>
+                  <p class="course-home-price">1인당 ${course.price.toLocaleString()}원</p>
+                  <p class="course-home-desc">${course.desc}</p>
+                  <button class="btn-course-explore font-serif" data-course-btn="${course.code}" ${btnStyle}>자세히 보기 & 선택</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
     </section>
@@ -513,17 +837,12 @@ function bindHomeEvents() {
   document.getElementById('btn-hero-book').addEventListener('click', () => navigateTo('booking'));
   document.getElementById('btn-hero-menu').addEventListener('click', () => navigateTo('menu'));
   
-  document.getElementById('btn-explore-sori').addEventListener('click', () => {
-    state.selectedCourse = 'sori';
-    navigateTo('booking');
-  });
-  document.getElementById('btn-explore-yori').addEventListener('click', () => {
-    state.selectedCourse = 'premium';
-    navigateTo('booking');
-  });
-  document.getElementById('btn-explore-luxury').addEventListener('click', () => {
-    state.selectedCourse = 'luxury';
-    navigateTo('booking');
+  document.querySelectorAll('[data-course-btn]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const code = btn.getAttribute('data-course-btn');
+      state.selectedCourse = code;
+      navigateTo('booking');
+    });
   });
 }
 
@@ -537,68 +856,34 @@ function getMenuHTML() {
       </div>
 
       <div class="courses-container">
-        <!-- 1. 소리 코스 세부 구성 -->
-        <div class="course-hero-card">
-          <img src="./assets/catering_setup.png" alt="소리 코스 디테일" class="course-hero-img">
-          <div class="course-hero-details">
-            <span class="course-hero-tag font-serif">소형 모임 • 홈파티 최적</span>
-            <h3 class="course-hero-title font-serif">소리 코스 (Sori Course)</h3>
-            <div class="course-hero-price-line">
-              <span class="course-hero-price">30,000원 <span style="font-size: 1rem; color: var(--text-muted);">/ 1인 기준</span></span>
-              <span class="course-hero-min">(최소 보증 10인 이상)</span>
+        ${COURSES.map((course, idx) => {
+          const isReverse = idx % 2 === 1;
+          const reverseClass = isReverse ? 'reverse' : '';
+          const cardStyle = course.code === 'premium' ? `style="border-color: var(--accent); box-shadow: var(--shadow-premium);"` : '';
+          const tagStyle = course.code === 'premium' ? `style="color: var(--point-red);"` : '';
+          const btnStyle = course.code === 'premium' ? `style="background: var(--accent);"` : '';
+          
+          return `
+            <div class="course-hero-card ${reverseClass}" ${cardStyle}>
+              <img src="${course.image}" alt="${course.title} 디테일" class="course-hero-img">
+              <div class="course-hero-details">
+                <span class="course-hero-tag font-serif" ${tagStyle}>${course.badge}</span>
+                <h3 class="course-hero-title font-serif">${course.title}</h3>
+                <div class="course-hero-price-line">
+                  <span class="course-hero-price">${course.price.toLocaleString()}원 <span style="font-size: 1rem; color: var(--text-muted);">/ 1인 기준</span></span>
+                  <span class="course-hero-min">(최소 보증 10인 이상)</span>
+                </div>
+                <p class="course-hero-description">${course.desc}</p>
+                <div class="course-highlights">
+                  ${course.highlights.map(hl => `
+                    <div class="highlight-item"><span class="highlight-icon">✓</span> ${hl}</div>
+                  `).join('')}
+                </div>
+                <button class="btn-course-select font-serif" data-course-select="${course.code}" ${btnStyle}>이 코스 선택하여 예약하기</button>
+              </div>
             </div>
-            <p class="course-hero-description">부담스럽지 않으면서 한식의 따뜻한 맛을 온전히 표현했습니다. 엄선 갈비찜과 청정 찰밥, 계절 국류, 유기농 제철 찬 5종이 정갈하게 담겨 나옵니다.</p>
-            <div class="course-highlights">
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 과일 연육 갈비찜</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 제철 맑은 나물 국</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 산지 제철 무침 5종</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 가마솥 기마 찰밥</div>
-            </div>
-            <button class="btn-course-select font-serif" id="btn-select-sori">이 코스 선택하여 예약하기</button>
-          </div>
-        </div>
-
-        <!-- 2. 요리 코스 세부 구성 -->
-        <div class="course-hero-card reverse" style="border-color: var(--accent); box-shadow: var(--shadow-premium);">
-          <img src="./assets/catering_setup.png" alt="요리 코스 디테일" class="course-hero-img">
-          <div class="course-hero-details">
-            <span class="course-hero-tag font-serif" style="color: var(--point-red);">요리소리 베스트 시그니처 코스</span>
-            <h3 class="course-hero-title font-serif">요리 코스 (Yori Course)</h3>
-            <div class="course-hero-price-line">
-              <span class="course-hero-price">50,000원 <span style="font-size: 1rem; color: var(--text-muted);">/ 1인 기준</span></span>
-              <span class="course-hero-min">(최소 보증 10인 이상)</span>
-            </div>
-            <p class="course-hero-description">비즈니스 연회와 VIP 리셉션에서 가장 각광받는 대표 코스입니다. 한식 전채 요리인 참두릅 밀쌈부터 고급 숯불 떡갈비, 전통 꿀 배숙 디저트까지 풀코스의 기품을 완벽히 전달합니다.</p>
-            <div class="course-highlights">
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 숯불 떡갈비와 송이 구이</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 계절 해풍 달래 두부선</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 지리산 참두릅 밀쌈</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 꿀 배숙과 호두 꽃곶감 쌈</div>
-            </div>
-            <button class="btn-course-select font-serif" id="btn-select-yori" style="background: var(--accent);">이 코스 선택하여 예약하기</button>
-          </div>
-        </div>
-
-        <!-- 3. 명품 코스 세부 구성 -->
-        <div class="course-hero-card">
-          <img src="./assets/catering_setup.png" alt="명품 코스 디테일" class="course-hero-img">
-          <div class="course-hero-details">
-            <span class="course-hero-tag font-serif">전통 예식 • 궁중 연찬 VIP 전용</span>
-            <h3 class="course-hero-title font-serif">명품 코스 (Myeongpum)</h3>
-            <div class="course-hero-price-line">
-              <span class="course-hero-price">75,000원 <span style="font-size: 1rem; color: var(--text-muted);">/ 1인 기준</span></span>
-              <span class="course-hero-min">(최소 보증 20인 이상)</span>
-            </div>
-            <p class="course-hero-description">궁중 연회의 비법 레시피를 집대성한 가장 격조 높은 최고급 사가 한 상 찬입니다. 횡성 소고기로 다듬은 떡갈비에 해삼 도라지 누름적, 가평 백잣 꽃 떡 후과 등 요리소리의 모든 기량이 총동원됩니다.</p>
-            <div class="course-highlights">
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 명가 옹기 조치와 찰밥</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 홍해삼 도라지 누름적</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 삼청 갤러리 메인 떡갈비</div>
-              <div class="highlight-item"><span class="highlight-icon">✓</span> 백잣 꽃 화전과 가을 약식</div>
-            </div>
-            <button class="btn-course-select font-serif" id="btn-select-luxury">이 코스 선택하여 예약하기</button>
-          </div>
-        </div>
+          `;
+        }).join('')}
       </div>
 
       <!-- Category Menu explorer -->
@@ -653,17 +938,12 @@ function renderMenuGrid() {
 
 function bindMenuEvents() {
   // Course selection
-  document.getElementById('btn-select-sori').addEventListener('click', () => {
-    state.selectedCourse = 'sori';
-    navigateTo('booking');
-  });
-  document.getElementById('btn-select-yori').addEventListener('click', () => {
-    state.selectedCourse = 'premium';
-    navigateTo('booking');
-  });
-  document.getElementById('btn-select-luxury').addEventListener('click', () => {
-    state.selectedCourse = 'luxury';
-    navigateTo('booking');
+  document.querySelectorAll('[data-course-select]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const code = btn.getAttribute('data-course-select');
+      state.selectedCourse = code;
+      navigateTo('booking');
+    });
   });
 
   // Tab switching
@@ -715,8 +995,48 @@ function showMenuDetailModal(itemId) {
 }
 
 
+function renderSingleFieldHTML(f, layoutWidth) {
+  const requiredAttr = f.required ? 'required' : '';
+  const halfClass = layoutWidth === 'half' ? 'half' : '';
+  const requiredStar = f.required ? ' <span style="color: var(--point-red);">*</span>' : '';
+  
+  let inputHTML = '';
+  if (f.type === 'textarea') {
+    inputHTML = `<textarea id="book-${f.id}" rows="4" placeholder="${f.placeholder || ''}" ${requiredAttr}></textarea>`;
+  } else if (f.type === 'select') {
+    const optList = (f.options || '').split(',').map(o => {
+      const parts = o.split('|');
+      const val = parts[0];
+      const lbl = parts[1] || parts[0];
+      return `<option value="${val}">${lbl}</option>`;
+    }).join('');
+    inputHTML = `
+      <select id="book-${f.id}" ${requiredAttr}>
+        ${optList}
+      </select>
+    `;
+  } else if (f.type === 'date') {
+    const todayStr = new Date().toISOString().substring(0, 10);
+    inputHTML = `<input type="date" id="book-${f.id}" min="${todayStr}" ${requiredAttr}>`;
+  } else {
+    inputHTML = `<input type="${f.type}" id="book-${f.id}" placeholder="${f.placeholder || ''}" ${requiredAttr}>`;
+  }
+  
+  return `
+    <div class="form-group ${halfClass}" style="margin-bottom: 0; width: 100%;">
+      <label for="book-${f.id}">${f.label}${requiredStar}</label>
+      ${inputHTML}
+    </div>
+  `;
+}
+
 // ==================== [C] ESTIMATE & BOOKING VIEW ====================
 function getBookingHTML() {
+  // Ensure state.eventType matches a valid code in EVENT_TYPES
+  if (!EVENT_TYPES.some(t => t.code === state.eventType) && EVENT_TYPES.length > 0) {
+    state.eventType = EVENT_TYPES[0].code;
+  }
+
   // Option item templates
   const optionListHTML = Object.values(EXTRA_OPTIONS).map(opt => {
     const isChecked = state.selectedOptions.includes(opt.id) ? 'checked-active' : '';
@@ -736,13 +1056,53 @@ function getBookingHTML() {
     `;
   }).join('');
 
+  // Event types templates
+  const eventTypesHTML = EVENT_TYPES.map(type => {
+    const isActive = state.eventType === type.code ? 'active' : '';
+    return `<button type="button" class="event-type-btn ${isActive}" data-type="${type.code}">${type.label}</button>`;
+  }).join('');
+
+  // Slider settings
+  const minGuests = SLIDER_SETTINGS.min || 10;
+  const maxGuests = SLIDER_SETTINGS.max || 200;
+  const stepGuests = SLIDER_SETTINGS.step || 5;
+  if (state.guestCount < minGuests) state.guestCount = minGuests;
+  if (state.guestCount > maxGuests) state.guestCount = maxGuests;
+
+  // Dynamic fields compiler
+  const enabledFields = BOOKING_FIELDS.filter(f => f.enabled);
+  let fieldsHTML = '';
+  
+  let i = 0;
+  while (i < enabledFields.length) {
+    const f1 = enabledFields[i];
+    
+    if (f1.width === 'half' && i + 1 < enabledFields.length && enabledFields[i + 1].width === 'half') {
+      const f2 = enabledFields[i + 1];
+      fieldsHTML += `
+        <div class="form-group-row">
+          ${renderSingleFieldHTML(f1, 'half')}
+          ${renderSingleFieldHTML(f2, 'half')}
+        </div>
+      `;
+      i += 2;
+    } else {
+      fieldsHTML += `
+        <div class="form-group">
+          ${renderSingleFieldHTML(f1, 'full')}
+        </div>
+      `;
+      i += 1;
+    }
+  }
+
   return `
     <section class="section-padding container-inner">
       <div class="section-header">
         <span class="section-title-sub">REALTIME ESTIMATE & RESERVATION</span>
         <h2 class="section-title font-serif">실시간 견적 계산 및 예약 신청</h2>
       </div>
-
+ 
       <div class="booking-layout">
         <!-- Left Side: Interactive Estimate Inputs & Booking Form -->
         <div class="booking-form-panel">
@@ -755,47 +1115,40 @@ function getBookingHTML() {
               <div class="form-group" style="margin-bottom: 2.5rem;">
                 <label>행사의 성격</label>
                 <div class="event-type-grid">
-                  <button type="button" class="event-type-btn ${state.eventType === 'corporate' ? 'active' : ''}" data-type="corporate">기업 연찬회</button>
-                  <button type="button" class="event-type-btn ${state.eventType === 'baby' ? 'active' : ''}" data-type="baby">가족 돌잔치</button>
-                  <button type="button" class="event-type-btn ${state.eventType === 'wedding' ? 'active' : ''}" data-type="wedding">하우스 웨딩</button>
-                  <button type="button" class="event-type-btn ${state.eventType === 'private' ? 'active' : ''}" data-type="private">프라이빗 홈파티</button>
+                  ${eventTypesHTML}
                 </div>
               </div>
-
+ 
               <div class="form-group slider-group">
                 <div style="display: flex; justify-content: space-between; align-items: baseline;">
                   <label for="booking-guests">참석 보증 인원</label>
                   <div class="slider-count-bubble" id="slider-val-bubble">${state.guestCount}명</div>
                 </div>
-                <input type="range" class="guest-range-slider" id="booking-guests" min="10" max="200" step="5" value="${state.guestCount}">
+                <input type="range" class="guest-range-slider" id="booking-guests" min="${minGuests}" max="${maxGuests}" step="${stepGuests}" value="${state.guestCount}">
                 <div class="slider-labels">
-                  <span>최소 10명</span>
-                  <span>50명</span>
-                  <span>100명</span>
-                  <span>최대 200명</span>
+                  <span>최소 ${minGuests}명</span>
+                  <span>${Math.floor((minGuests + maxGuests) / 2)}명</span>
+                  <span>최대 ${maxGuests}명</span>
                 </div>
               </div>
             </div>
-
+ 
             <!-- Step 2: Course Selection -->
             <div>
               <h3 class="booking-sub-title font-serif">02. 요금제 및 코스 메뉴 선택</h3>
               <div class="course-choice-grid">
-                <button type="button" class="course-choice-btn ${state.selectedCourse === 'sori' ? 'active' : ''}" data-course="sori">
-                  <span class="choice-title font-serif">소리 코스</span>
-                  <span class="choice-price">인당 30,000원</span>
-                </button>
-                <button type="button" class="course-choice-btn ${state.selectedCourse === 'premium' ? 'active' : ''}" data-course="premium">
-                  <span class="choice-title font-serif">요리 코스</span>
-                  <span class="choice-price">인당 50,000원</span>
-                </button>
-                <button type="button" class="course-choice-btn ${state.selectedCourse === 'luxury' ? 'active' : ''}" data-course="luxury">
-                  <span class="choice-title font-serif">명품 코스</span>
-                  <span class="choice-price">인당 75,000원</span>
-                </button>
+                ${COURSES.map(course => {
+                  const isActive = state.selectedCourse === course.code ? 'active' : '';
+                  return `
+                    <button type="button" class="course-choice-btn ${isActive}" data-course="${course.code}">
+                      <span class="choice-title font-serif">${course.title.split(' (')[0]}</span>
+                      <span class="choice-price">인당 ${course.price.toLocaleString()}원</span>
+                    </button>
+                  `;
+                }).join('')}
               </div>
             </div>
-
+ 
             <!-- Step 3: Additional Custom Options -->
             <div>
               <h3 class="booking-sub-title font-serif">03. 요리소리 명품 옵션 추가</h3>
@@ -803,55 +1156,18 @@ function getBookingHTML() {
                 ${optionListHTML}
               </div>
             </div>
-
+ 
             <!-- Step 4: User Info Reservation Form -->
             <div>
               <h3 class="booking-sub-title font-serif">04. 예약 신청자 인적 사항</h3>
               <form id="yori-booking-form">
-                <div class="form-group-row">
-                  <div class="form-group half">
-                    <label for="book-name">예약자명</label>
-                    <input type="text" id="book-name" placeholder="홍길동" required>
-                  </div>
-                  <div class="form-group half">
-                    <label for="book-phone">연락처</label>
-                    <input type="tel" id="book-phone" placeholder="010-0000-0000" required>
-                  </div>
-                </div>
-                
-                <div class="form-group-row">
-                  <div class="form-group half">
-                    <label for="book-date">행사 희망 날짜</label>
-                    <input type="date" id="book-date" min="2026-05-18" required>
-                  </div>
-                  <div class="form-group half">
-                    <label for="book-time">서빙 시작 희망 시간</label>
-                    <select id="book-time" required>
-                      <option value="11:30">오전 11시 30분 (점심)</option>
-                      <option value="12:30">오후 12시 30분 (점심)</option>
-                      <option value="13:30">오후 1시 30분 (점심)</option>
-                      <option value="17:30" selected>오후 5시 30분 (저녁)</option>
-                      <option value="18:30">오후 6시 30분 (저녁)</option>
-                      <option value="19:30">오후 7시 30분 (저녁)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label for="book-address">행사 장소 주소 (자택 또는 대관 행사장)</label>
-                  <input type="text" id="book-address" placeholder="서울특별시 종로구 삼청로 12 갤러리 2층" required>
-                </div>
-
-                <div class="form-group">
-                  <label for="book-requests">추가 특별 요청 사항 (원하는 음식 조절, 못 드시는 식재료 피드백 등)</label>
-                  <textarea id="book-requests" rows="4" placeholder="참석 내빈 중 땅콩 알레르기가 있으신 분이 계십니다. 혹은 싱겁게 조리를 요청합니다."></textarea>
-                </div>
+                ${fieldsHTML}
               </form>
             </div>
-
+ 
           </div>
         </div>
-
+ 
         <!-- Right Side: Real-time Invoice sticky summary panel -->
         <div class="invoice-panel" id="booking-invoice-panel">
           <!-- Dynamic invoice breakdown populated by JS -->
@@ -896,7 +1212,8 @@ function updateInvoice() {
   const vat = Math.floor(totalBeforeVat * 0.1);
   const grandTotal = totalBeforeVat + vat;
 
-  // Format currencies
+  const activeEvent = EVENT_TYPES.find(t => t.code === state.eventType);
+  const eventLabel = activeEvent ? activeEvent.label : state.eventType;
   const format = (num) => num.toLocaleString() + '원';
 
   panel.innerHTML = `
@@ -904,7 +1221,7 @@ function updateInvoice() {
     <div class="invoice-rows">
       <div class="invoice-row">
         <span>행사 구분:</span>
-        <span class="invoice-row-val">${state.eventType === 'corporate' ? '기업 연찬회' : state.eventType === 'baby' ? '가족 돌잔치' : state.eventType === 'wedding' ? '하우스 웨딩' : '프라이빗 홈파티'}</span>
+        <span class="invoice-row-val">${eventLabel}</span>
       </div>
       <div class="invoice-row">
         <span>참석 인원:</span>
@@ -1020,42 +1337,41 @@ function getBlogHTML() {
 
       <!-- Blog search, filters & Simulated Member State Switcher -->
       <div class="blog-controls">
-        <div class="blog-filter-row">
+        <div class="blog-controls-main">
           
-          <!-- Blog category tabs -->
-          <div class="blog-tabs">
-            <button class="blog-tab-btn ${state.blogFilter === 'all' ? 'active' : ''}" data-filter="all">전체보기</button>
-            <button class="blog-tab-btn ${state.blogFilter === 'tip' ? 'active' : ''}" data-filter="tip">케이터링 꿀팁</button>
-            <button class="blog-tab-btn ${state.blogFilter === 'recipe' ? 'active' : ''}" data-filter="recipe">전통 조리 비법</button>
-            <button class="blog-tab-btn ${state.blogFilter === 'story' ? 'active' : ''}" data-filter="story">식재료 이야기</button>
-            <button class="blog-tab-btn ${state.blogFilter === 'review' ? 'active' : ''}" data-filter="review">고객 리얼 후기</button>
+          <div class="blog-controls-left">
+            <!-- Blog category tabs -->
+            <div class="blog-tabs">
+              <button class="blog-tab-btn ${state.blogFilter === 'all' ? 'active' : ''}" data-filter="all">전체보기</button>
+              <button class="blog-tab-btn ${state.blogFilter === 'tip' ? 'active' : ''}" data-filter="tip">케이터링 꿀팁</button>
+              <button class="blog-tab-btn ${state.blogFilter === 'recipe' ? 'active' : ''}" data-filter="recipe">전통 조리 비법</button>
+              <button class="blog-tab-btn ${state.blogFilter === 'story' ? 'active' : ''}" data-filter="story">식재료 이야기</button>
+              <button class="blog-tab-btn ${state.blogFilter === 'review' ? 'active' : ''}" data-filter="review">고객 리얼 후기</button>
+            </div>
+
+            <!-- Realtime keyword search input -->
+            <div class="blog-search-wrap">
+              <svg class="blog-search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="text" class="blog-search-input" id="blog-search-bar" placeholder="글 제목, 내용 키워드 검색..." value="${state.blogSearch}">
+            </div>
           </div>
 
-          <!-- Realtime keyword search input -->
-          <div class="blog-search-wrap">
-            <svg class="blog-search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="text" class="blog-search-input" id="blog-search-bar" placeholder="글 제목, 내용 키워드 검색..." value="${state.blogSearch}">
-          </div>
-
-          <!-- Clean Member Toggle switch (Replaced signup/login forms!) -->
-          <div class="member-status-card">
-            <span class="member-status-label font-serif">
-              <span class="status-indicator-dot ${state.isMember ? 'active' : ''}"></span>
-              멤버십 상태
-            </span>
-            <label class="switch-container">
-              <input type="checkbox" id="member-status-toggle" ${state.isMember ? 'checked' : ''}>
-              <span class="switch-slider">
-                <span class="switch-label-guest">비회원</span>
-                <span class="switch-label-member">회원 모드</span>
-              </span>
-            </label>
+          <div class="blog-controls-right">
+            <!-- Premium Dynamic Blog Account Card -->
+            <div id="blog-account-card-wrapper"></div>
           </div>
 
         </div>
+      </div>
+
+      <!-- Admin Actions Panel (Visible only to Admin Role) -->
+      <div id="blog-admin-panel" class="admin-action-bar" style="display: none;">
+        <button class="btn-admin-new-post font-serif" id="btn-admin-create-post">
+          <span class="admin-btn-icon">✍️</span> 새 매거진 작성하기
+        </button>
       </div>
 
       <!-- Blog grid wrapper -->
@@ -1085,6 +1401,16 @@ function renderBlogPosts() {
     return matchesCat && matchesQuery;
   });
 
+  // Render Admin Action Panel at top
+  const adminPanel = document.getElementById('blog-admin-panel');
+  if (adminPanel) {
+    if (state.currentUser && state.currentUser.role === 'admin') {
+      adminPanel.style.display = 'flex';
+    } else {
+      adminPanel.style.display = 'none';
+    }
+  }
+
   if (filtered.length === 0) {
     grid.innerHTML = `
       <div style="grid-column: 1 / -1; text-align: center; padding: 5rem 0; background: var(--card-bg); border-radius: 12px; border: 1px dashed #e2dbca;">
@@ -1097,15 +1423,25 @@ function renderBlogPosts() {
   }
 
   grid.innerHTML = filtered.map(post => {
-    // If post isPremium but state.isMember is false, we apply blur lockout styles!
-    const isRestricted = post.isPremium && !state.isMember;
+    // If post isPremium but state.currentUser is null, we apply blur lockout styles!
+    const isRestricted = post.isPremium && !state.currentUser;
     const blurClass = isRestricted ? 'restricted-blur' : '';
     const badgeHTML = post.isPremium 
       ? `<span class="blog-card-badge premium-badge font-serif">회원 전용 (Premium)</span>` 
       : `<span class="blog-card-badge font-serif">${post.categoryName}</span>`;
 
+    // Render Admin control overlays if current user is admin
+    const isAdmin = state.currentUser && state.currentUser.role === 'admin';
+    const adminControlsHTML = isAdmin ? `
+      <div class="admin-card-controls" data-post-id="${post.id}">
+        <button class="btn-admin-card-edit" data-id="${post.id}">수정</button>
+        <button class="btn-admin-card-delete" data-id="${post.id}">삭제</button>
+      </div>
+    ` : '';
+
     return `
-      <div class="blog-card ${blurClass}" data-post-id="${post.id}">
+      <div class="blog-card ${blurClass}" data-post-id="${post.id}" style="position: relative;">
+        ${adminControlsHTML}
         ${badgeHTML}
         
         <!-- Frosted Glass Lock overlay for restricted non-members -->
@@ -1145,10 +1481,10 @@ function renderBlogPosts() {
     `;
   }).join('');
 
-  // Bind read click events
+  // Bind read click events & admin buttons
   grid.querySelectorAll('.blog-card').forEach(card => {
     const postId = parseInt(card.getAttribute('data-post-id'));
-    const isRestricted = BLOG_POSTS.find(p => p.id === postId).isPremium && !state.isMember;
+    const isRestricted = BLOG_POSTS.find(p => p.id === postId).isPremium && !state.currentUser;
 
     if (isRestricted) {
       card.querySelector('.blog-card-lock-overlay').addEventListener('click', (e) => {
@@ -1156,7 +1492,9 @@ function renderBlogPosts() {
         openPremiumLockModal(postId);
       });
     } else {
-      card.addEventListener('click', () => {
+      card.addEventListener('click', (e) => {
+        // Prevent opening reader modal when clicking on admin edit/delete controls
+        if (e.target.closest('.admin-card-controls')) return;
         openBlogPostModal(postId);
       });
       card.querySelector('.btn-blog-read').addEventListener('click', (e) => {
@@ -1165,25 +1503,71 @@ function renderBlogPosts() {
       });
     }
   });
+
+  // Bind Admin Card control buttons
+  if (state.currentUser && state.currentUser.role === 'admin') {
+    grid.querySelectorAll('.btn-admin-card-edit').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = parseInt(btn.getAttribute('data-id'));
+        openBlogEditorModal(id);
+      });
+    });
+
+    grid.querySelectorAll('.btn-admin-card-delete').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = parseInt(btn.getAttribute('data-id'));
+        if (confirm('이 매거진 글을 정말 삭제하시겠습니까?')) {
+          deleteBlogPost(id);
+        }
+      });
+    });
+  }
+}
+
+function renderBlogAccountCard() {
+  const wrapper = document.getElementById('blog-account-card-wrapper');
+  if (!wrapper) return;
+
+  const isGuest = !state.currentUser;
+  const statusMessage = isGuest 
+    ? '비회원은 프리미엄 레시피 열람이 제한됩니다.' 
+    : `<strong>${state.currentUser.name}</strong> 님 로그인 상태입니다.`;
+
+  wrapper.innerHTML = `
+    <div class="blog-account-card">
+      <div class="blog-account-header font-serif">
+        🔑 멤버십 혜택 안내
+      </div>
+      <div class="blog-account-info-box">
+        <span class="blog-account-name" style="font-size:0.9rem; color:var(--text-muted); line-height: 1.4;">${statusMessage}</span>
+        <div class="membership-toggle-group">
+          <button type="button" class="btn-membership-toggle ${isGuest ? 'active' : ''}" id="btn-toggle-guest">비회원</button>
+          <button type="button" class="btn-membership-toggle ${!isGuest ? 'active' : ''}" id="btn-toggle-member">회원</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Bind toggle events
+  document.getElementById('btn-toggle-guest').addEventListener('click', () => {
+    if (state.currentUser) {
+      logout();
+    }
+  });
+
+  document.getElementById('btn-toggle-member').addEventListener('click', () => {
+    if (!state.currentUser) {
+      // Automatic Login as standard test member user/1234
+      login('user', '1234');
+    }
+  });
 }
 
 function bindBlogEvents() {
-  // Real-time Member / Guest Status Switcher toggle
-  const toggle = document.getElementById('member-status-toggle');
-  toggle.addEventListener('change', (e) => {
-    state.isMember = e.target.checked;
-    
-    // Smooth indicator dot flash
-    const dot = document.querySelector('.status-indicator-dot');
-    if (state.isMember) {
-      dot.classList.add('active');
-    } else {
-      dot.classList.remove('active');
-    }
-
-    // Immediate dynamic content unblur / lock switch with transitions
-    renderBlogPosts();
-  });
+  // Render and Bind Account Card Info
+  renderBlogAccountCard();
 
   // Search input real-time keyup filter
   const searchInput = document.getElementById('blog-search-bar');
@@ -1202,6 +1586,14 @@ function bindBlogEvents() {
     });
   });
 
+  // Admin New Post trigger button
+  const adminCreateBtn = document.getElementById('btn-admin-create-post');
+  if (adminCreateBtn) {
+    adminCreateBtn.addEventListener('click', () => {
+      openBlogEditorModal(); // Call editor in Create mode
+    });
+  }
+
   // Initial render
   renderBlogPosts();
 }
@@ -1211,30 +1603,37 @@ function openPremiumLockModal(postId) {
   modal.classList.add('active');
   document.body.style.overflow = 'hidden';
 
-  // Bind the quick unlock button inside the locked modal popup
-  const quickUnlockBtn = document.getElementById('btn-quick-unlock');
-  // Remove existing listeners to avoid multiple fires
-  const newQuickBtn = quickUnlockBtn.cloneNode(true);
-  quickUnlockBtn.parentNode.replaceChild(newQuickBtn, quickUnlockBtn);
-  
-  newQuickBtn.addEventListener('click', () => {
-    // 1. Set member state to true
-    state.isMember = true;
-    
-    // 2. Sync switch input in background
-    const toggle = document.getElementById('member-status-toggle');
-    if (toggle) toggle.checked = true;
-    const dot = document.querySelector('.status-indicator-dot');
-    if (dot) dot.classList.add('active');
-    
-    // 3. Re-render list smoothly
-    renderBlogPosts();
-    
-    // 4. Close lock modal & immediately open full immersive post!
+  // 1. Bind [로그인 및 가입하기] to switch to login modal
+  const loginBtn = document.getElementById('btn-lock-login');
+  const newLoginBtn = loginBtn.cloneNode(true);
+  loginBtn.parentNode.replaceChild(newLoginBtn, loginBtn);
+  newLoginBtn.addEventListener('click', () => {
     closeAllModals();
     setTimeout(() => {
-      openBlogPostModal(postId);
-    }, 300);
+      openAuthModal('login');
+    }, 250);
+  });
+
+  // 2. Bind [1초 간편 로그인 (테스트용)] to instantly log in as user and open the post!
+  const quickLoginBtn = document.getElementById('btn-lock-quick-login');
+  const newQuickLoginBtn = quickLoginBtn.cloneNode(true);
+  quickLoginBtn.parentNode.replaceChild(newQuickLoginBtn, quickLoginBtn);
+  newQuickLoginBtn.addEventListener('click', () => {
+    // 1초 간편 로그인 실행
+    const users = JSON.parse(localStorage.getItem('yori_users') || '[]');
+    const userAcc = users.find(u => u.username === 'user');
+    if (userAcc) {
+      state.currentUser = { username: userAcc.username, name: userAcc.name, role: userAcc.role };
+      localStorage.setItem('yori_current_user', JSON.stringify(state.currentUser));
+      updateAuthUI();
+      
+      // 블로그 다시 로드하고 포스트 즉시 오픈!
+      renderBlogPosts();
+      closeAllModals();
+      setTimeout(() => {
+        openBlogPostModal(postId);
+      }, 300);
+    }
   });
 }
 
@@ -1245,9 +1644,18 @@ function openBlogPostModal(postId) {
   const modal = document.getElementById('blog-detail-modal');
   const body = document.getElementById('blog-reader-body');
 
+  const isAdmin = state.currentUser && state.currentUser.role === 'admin';
+  const adminControlsHTML = isAdmin ? `
+    <div class="blog-reader-admin-bar">
+      <button class="btn-reader-edit" data-id="${post.id}">수정</button>
+      <button class="btn-reader-delete" data-id="${post.id}">삭제</button>
+    </div>
+  ` : '';
+
   body.innerHTML = `
     <img src="${post.image}" alt="${post.title}" class="blog-reader-img">
     <div class="blog-reader-content-wrap">
+      ${adminControlsHTML}
       <div class="blog-reader-meta">${post.categoryName.toUpperCase()} ARTICLE</div>
       <h2 class="blog-reader-title font-serif">${post.title}</h2>
       
@@ -1265,6 +1673,23 @@ function openBlogPostModal(postId) {
     </div>
   `;
 
+  // Bind actions inside reader modal
+  if (isAdmin) {
+    body.querySelector('.btn-reader-edit').addEventListener('click', () => {
+      closeAllModals();
+      setTimeout(() => {
+        openBlogEditorModal(post.id);
+      }, 300);
+    });
+
+    body.querySelector('.btn-reader-delete').addEventListener('click', () => {
+      if (confirm('이 매거진 글을 정말 삭제하시겠습니까?')) {
+        closeAllModals();
+        deleteBlogPost(post.id);
+      }
+    });
+  }
+
   modal.classList.add('active');
   document.body.style.overflow = 'hidden';
 }
@@ -1276,16 +1701,28 @@ let cardInputFormatListener = null;
 function triggerPaymentSimulator(e) {
   e.preventDefault();
 
-  // Validate form fields prior to checkout popup
-  const name = document.getElementById('book-name').value.trim();
-  const phone = document.getElementById('book-phone').value.trim();
-  const date = document.getElementById('book-date').value;
-  const address = document.getElementById('book-address').value.trim();
-
-  if (!name || !phone || !date || !address) {
-    alert('예약자 성함, 연락처, 희망날짜 및 행사주소를 모두 빈칸 없이 작성해 주세요.');
-    // Scroll to form fields
+  // Validate dynamic form fields prior to checkout popup
+  const enabledFields = BOOKING_FIELDS.filter(f => f.enabled);
+  const customData = {};
+  let missingField = null;
+  
+  for (const f of enabledFields) {
+    const el = document.getElementById(`book-${f.id}`);
+    if (el) {
+      const val = el.value.trim();
+      if (f.required && !val) {
+        missingField = f;
+        break;
+      }
+      customData[f.id] = val;
+    }
+  }
+  
+  if (missingField) {
+    alert(`필수 입력 항목인 [${missingField.label}] 칸을 작성해 주세요.`);
     document.getElementById('yori-booking-form').scrollIntoView({ behavior: 'smooth' });
+    const el = document.getElementById(`book-${missingField.id}`);
+    if (el) el.focus();
     return;
   }
 
@@ -1466,12 +1903,21 @@ function showReceiptScreen() {
   document.getElementById('payment-success-screen').style.display = 'block';
 
   // Grab values to compile a beautiful authentic invoice
-  const name = document.getElementById('book-name').value;
-  const phone = document.getElementById('book-phone').value;
-  const date = document.getElementById('book-date').value;
-  const time = document.getElementById('book-time').value;
-  const address = document.getElementById('book-address').value;
-  const requests = document.getElementById('book-requests').value || '없음';
+  const enabledFields = BOOKING_FIELDS.filter(f => f.enabled);
+  const customData = {};
+  enabledFields.forEach(f => {
+    const el = document.getElementById(`book-${f.id}`);
+    if (el) {
+      customData[f.id] = el.value.trim();
+    }
+  });
+
+  const name = customData.name || '';
+  const phone = customData.phone || '';
+  const date = customData.date || '';
+  const time = customData.time || '';
+  const address = customData.address || '';
+  const requests = customData.requests || '없음';
 
   // Calculate pricing values
   const guests = state.guestCount;
@@ -1511,10 +1957,63 @@ function showReceiptScreen() {
     course: courseCode,
     options: optionsArr,
     paidAmount: grandTotal,
-    timestamp
+    timestamp,
+    customData // Save all dynamic fields for maximum flexibility!
   };
   state.reservations.push(reservationItem);
   localStorage.setItem('yori_reservations', JSON.stringify(state.reservations));
+
+  // Render dynamic fields receipt details
+  let dynamicFieldsReceiptHTML = '';
+  enabledFields.forEach(f => {
+    const val = customData[f.id];
+    if (val) {
+      if (f.id === 'name') {
+        const phoneVal = customData.phone ? ` (${customData.phone})` : '';
+        dynamicFieldsReceiptHTML += `
+          <div class="receipt-row">
+            <span>${f.label}:</span>
+            <span style="font-weight: 600;">${val}님${phoneVal}</span>
+          </div>
+        `;
+      } else if (f.id === 'phone') {
+        // Skip phone since it's grouped with name
+        if (!enabledFields.some(field => field.id === 'name')) {
+          dynamicFieldsReceiptHTML += `
+            <div class="receipt-row">
+              <span>${f.label}:</span>
+              <span style="font-weight: 600;">${val}</span>
+            </div>
+          `;
+        }
+      } else if (f.id === 'date') {
+        const timeVal = customData.time ? ` | ${customData.time}` : '';
+        dynamicFieldsReceiptHTML += `
+          <div class="receipt-row">
+            <span>${f.label}:</span>
+            <span style="font-weight: 600; color: var(--point-green);">${val}${timeVal}</span>
+          </div>
+        `;
+      } else if (f.id === 'time') {
+        // Skip time since it's grouped with date
+        if (!enabledFields.some(field => field.id === 'date')) {
+          dynamicFieldsReceiptHTML += `
+            <div class="receipt-row">
+              <span>${f.label}:</span>
+              <span style="font-weight: 600; color: var(--point-green);">${val}</span>
+            </div>
+          `;
+        }
+      } else {
+        dynamicFieldsReceiptHTML += `
+          <div class="receipt-row">
+            <span>${f.label}:</span>
+            <span style="font-weight: 600; text-align:right; max-width:230px;">${val}</span>
+          </div>
+        `;
+      }
+    }
+  });
 
   // Render receipt layout
   const receipt = document.getElementById('payment-receipt');
@@ -1523,21 +2022,10 @@ function showReceiptScreen() {
       <span>주문번호: ${txId}</span>
       <span>${timestamp}</span>
     </div>
-    <div class="receipt-row">
-      <span>예약자명:</span>
-      <span style="font-weight: 600;">${name}님 (${phone})</span>
-    </div>
-    <div class="receipt-row">
-      <span>행사일시:</span>
-      <span style="font-weight: 600; color: var(--point-green);">${date} | ${time}</span>
-    </div>
-    <div class="receipt-row">
-      <span>배송장소:</span>
-      <span style="font-weight: 600; text-align:right; max-width:230px;">${address}</span>
-    </div>
+    ${dynamicFieldsReceiptHTML}
     <div class="receipt-row">
       <span>주문코스:</span>
-      <span style="font-weight: 600;">${courseCode === 'sori' ? '소리 코스(Standard)' : courseCode === 'premium' ? '요리 코스(Premium)' : '명품 코스(Luxury)'} (${guests}인)</span>
+      <span style="font-weight: 600;">${(COURSES.find(c => c.code === courseCode) || {}).title || courseCode} (${guests}인)</span>
     </div>
     ${optionsArr.length > 0 ? `
       <div class="receipt-row">
@@ -1545,10 +2033,6 @@ function showReceiptScreen() {
         <span style="font-weight: 600; text-align:right; max-width:230px;">${optionsArr.join(', ')}</span>
       </div>
     ` : ''}
-    <div class="receipt-row">
-      <span>특이사항:</span>
-      <span style="font-size:0.8rem; color: var(--text-muted); text-align:right; max-width:230px;">${requests}</span>
-    </div>
     <div class="receipt-row receipt-total">
       <span>최종 승인 금액:</span>
       <span>${grandTotal.toLocaleString()}원 (VAT 포함)</span>
@@ -1584,4 +2068,1468 @@ function closeAllModals() {
     modal.classList.remove('active');
   });
   document.body.style.overflow = 'auto'; // Restore scroll
+}
+
+
+// ==================== [G] MEMBER SIGNUP/LOGIN & ADMIN CRUD INTEGRATION ====================
+
+// 1. Local Database Initialization
+function initUsersDB() {
+  if (!localStorage.getItem('yori_users')) {
+    const initialUsers = [
+      { username: 'user', password: '1234', name: '일반회원', role: 'member' },
+      { username: 'admin', password: '1234', name: '관리자', role: 'admin' }
+    ];
+    localStorage.setItem('yori_users', JSON.stringify(initialUsers));
+  }
+}
+
+function initBlogPostsDB() {
+  if (!localStorage.getItem('yori_blog_posts')) {
+    localStorage.setItem('yori_blog_posts', JSON.stringify(BLOG_POSTS));
+  }
+  // Load and sync posts from localStorage
+  const savedPosts = JSON.parse(localStorage.getItem('yori_blog_posts'));
+  BLOG_POSTS.length = 0;
+  BLOG_POSTS.push(...savedPosts);
+}
+
+function saveBlogPostsToDB() {
+  localStorage.setItem('yori_blog_posts', JSON.stringify(BLOG_POSTS));
+}
+
+// 2. Authentication UI & Session Sync
+function initAuthUI() {
+  const headerAuth = document.getElementById('header-auth-wrapper');
+  const drawerAuth = document.getElementById('drawer-auth-wrapper');
+  
+  if (state.currentUser) {
+    const roleName = state.currentUser.role === 'admin' ? '관리자' : '일반회원';
+    const roleClass = state.currentUser.role === 'admin' ? 'role-admin' : 'role-member';
+    
+    // Desktop Header auth view
+    if (headerAuth) {
+      headerAuth.innerHTML = `
+        <div class="user-profile-header">
+          <span class="user-name-label font-serif">
+            👤 ${state.currentUser.name}
+            <span class="user-role-badge ${roleClass}">${roleName}</span>
+          </span>
+          <button class="btn-nav-logout font-serif" id="btn-header-logout">로그아웃</button>
+        </div>
+      `;
+      document.getElementById('btn-header-logout').addEventListener('click', logout);
+    }
+    
+    // Mobile Drawer auth view
+    if (drawerAuth) {
+      drawerAuth.innerHTML = `
+        <div class="drawer-auth-box">
+          <div class="drawer-profile-info">
+            <span class="drawer-username">👤 ${state.currentUser.name} 님</span>
+            <span class="user-role-badge ${roleClass}">${roleName}</span>
+          </div>
+          <button class="btn-drawer-auth-action btn-drawer-logout font-serif" id="btn-drawer-logout">로그아웃</button>
+        </div>
+      `;
+      document.getElementById('btn-drawer-logout').addEventListener('click', logout);
+    }
+  } else {
+    // Desktop Header non-logged in view
+    if (headerAuth) {
+      headerAuth.innerHTML = `
+        <div class="auth-nav-links font-serif">
+          <button class="btn-nav-login" id="btn-header-login">로그인</button>
+          <button class="btn-nav-signup" id="btn-header-signup">회원가입</button>
+        </div>
+      `;
+      document.getElementById('btn-header-login').addEventListener('click', () => openAuthModal('login'));
+      document.getElementById('btn-header-signup').addEventListener('click', () => openAuthModal('signup'));
+    }
+    
+    // Mobile Drawer non-logged in view
+    if (drawerAuth) {
+      drawerAuth.innerHTML = `
+        <div class="drawer-auth-box">
+          <button class="btn-drawer-auth-action btn-drawer-login font-serif" id="btn-drawer-login">로그인</button>
+          <button class="btn-drawer-auth-action btn-drawer-signup font-serif" id="btn-drawer-signup">회원가입</button>
+        </div>
+      `;
+      document.getElementById('btn-drawer-login').addEventListener('click', () => { closeMobileDrawer(); openAuthModal('login'); });
+      document.getElementById('btn-drawer-signup').addEventListener('click', () => { closeMobileDrawer(); openAuthModal('signup'); });
+    }
+  }
+  
+  // Update GNB navigation dynamically
+  renderGNB();
+}
+
+function openAuthModal(type) {
+  closeAllModals();
+  if (type === 'login') {
+    document.getElementById('login-modal').classList.add('active');
+  } else if (type === 'signup') {
+    document.getElementById('signup-modal').classList.add('active');
+  }
+  document.body.style.overflow = 'hidden';
+}
+
+function initAuthEvents() {
+  // Test Quick 로그인 buttons
+  const userQuickBtn = document.getElementById('btn-quick-login-user');
+  if (userQuickBtn) {
+    userQuickBtn.addEventListener('click', () => {
+      login('user', '1234');
+    });
+  }
+  
+  const adminQuickBtn = document.getElementById('btn-quick-login-admin');
+  if (adminQuickBtn) {
+    adminQuickBtn.addEventListener('click', () => {
+      login('admin', '1234');
+    });
+  }
+  
+  // Switch auth form links inside modal footers
+  const goSignupBtn = document.getElementById('btn-go-signup');
+  if (goSignupBtn) {
+    goSignupBtn.addEventListener('click', () => openAuthModal('signup'));
+  }
+  
+  const goLoginBtn = document.getElementById('btn-go-login');
+  if (goLoginBtn) {
+    goLoginBtn.addEventListener('click', () => openAuthModal('login'));
+  }
+  
+  // Login form submit handling
+  const loginForm = document.getElementById('yori-login-form');
+  if (loginForm) {
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const usernameInput = document.getElementById('login-username').value.trim();
+      const passwordInput = document.getElementById('login-password').value;
+      login(usernameInput, passwordInput);
+    });
+  }
+  
+  // Signup form submit handling
+  const signupForm = document.getElementById('yori-signup-form');
+  if (signupForm) {
+    signupForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const usernameInput = document.getElementById('signup-username').value.trim();
+      const nameInput = document.getElementById('signup-name').value.trim();
+      const passwordInput = document.getElementById('signup-password').value;
+      const confirmInput = document.getElementById('signup-password-confirm').value;
+      const roleInput = document.querySelector('input[name="signup-role"]:checked').value;
+      
+      if (passwordInput !== confirmInput) {
+        alert('비밀번호가 서로 일치하지 않습니다. 다시 입력해 주세요.');
+        return;
+      }
+      
+      signup(usernameInput, nameInput, passwordInput, roleInput);
+    });
+  }
+}
+
+// 3. Auth Core Methods
+function login(username, password) {
+  const users = JSON.parse(localStorage.getItem('yori_users') || '[]');
+  const match = users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+  
+  if (match) {
+    state.currentUser = { username: match.username, name: match.name, role: match.role };
+    localStorage.setItem('yori_current_user', JSON.stringify(state.currentUser));
+    
+    initAuthUI();
+    closeAllModals();
+    alert(`${match.name} 님, 정갈한 요리소리에 오신 것을 환영합니다!`);
+    
+    // Clear forms
+    const loginForm = document.getElementById('yori-login-form');
+    if (loginForm) loginForm.reset();
+    
+    // Auto populate booking fields if active tab is booking
+    if (state.currentTab === 'booking') {
+      const nameField = document.getElementById('book-name');
+      if (nameField) nameField.value = state.currentUser.name;
+    }
+    
+    // Re-render blog tab elements dynamically if currently viewing blog
+    if (state.currentTab === 'blog') {
+      renderBlogPosts();
+      renderBlogAccountCard();
+    }
+  } else {
+    alert('입력하신 아이디 또는 비밀번호가 등록되어 있지 않거나 잘못되었습니다.');
+  }
+}
+
+function signup(username, name, password, role) {
+  const users = JSON.parse(localStorage.getItem('yori_users') || '[]');
+  
+  if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+    alert('이미 가입된 아이디입니다. 다른 아이디를 사용해 주세요.');
+    return;
+  }
+  
+  const newUser = { username, password, name, role };
+  users.push(newUser);
+  localStorage.setItem('yori_users', JSON.stringify(users));
+  
+  alert('성공적으로 요리소리 회원이 되셨습니다! 로그인 상태로 즉시 전환됩니다.');
+  
+  // Auto Session Login
+  state.currentUser = { username, name, role };
+  localStorage.setItem('yori_current_user', JSON.stringify(state.currentUser));
+  
+  initAuthUI();
+  closeAllModals();
+  
+  // Reset sign up form
+  const signupForm = document.getElementById('yori-signup-form');
+  if (signupForm) signupForm.reset();
+  
+  if (state.currentTab === 'blog') {
+    renderBlogPosts();
+    renderBlogAccountCard();
+  }
+}
+
+function logout() {
+  state.currentUser = null;
+  localStorage.removeItem('yori_current_user');
+  
+  initAuthUI();
+  alert('로그아웃되었습니다. 방문해 주셔서 감사합니다.');
+  
+  if (state.currentTab === 'blog') {
+    renderBlogPosts();
+    renderBlogAccountCard();
+  }
+}
+
+// 4. Admin Blog CRUD Handlers
+function openBlogEditorModal(postId = null) {
+  const modal = document.getElementById('blog-editor-modal');
+  const form = document.getElementById('yori-blog-form');
+  const titleEl = document.getElementById('editor-modal-title');
+  const submitBtn = document.getElementById('btn-editor-submit');
+  
+  form.reset();
+  document.getElementById('edit-post-id').value = '';
+  document.getElementById('custom-image-url-group').style.display = 'none';
+  document.getElementById('post-custom-image-url').value = '';
+  
+  let selectedImage = './assets/neat_dish.png';
+  
+  if (postId) {
+    // EDIT MODE
+    const post = BLOG_POSTS.find(p => p.id === postId);
+    if (!post) return;
+    
+    titleEl.textContent = '매거진 글 수정 (관리자)';
+    submitBtn.textContent = '수정 완료';
+    
+    document.getElementById('edit-post-id').value = post.id;
+    document.getElementById('post-title').value = post.title;
+    document.getElementById('post-category').value = post.category;
+    document.getElementById('post-author').value = post.author;
+    document.getElementById('post-summary').value = post.summary;
+    document.getElementById('post-content').value = post.content;
+    document.getElementById('post-is-premium').checked = post.isPremium;
+    
+    selectedImage = post.image;
+  } else {
+    // CREATE MODE
+    titleEl.textContent = '새 매거진 글 작성 (관리자)';
+    submitBtn.textContent = '매거진 등록';
+    document.getElementById('post-author').value = state.currentUser ? state.currentUser.name : '요리소리 에디터';
+  }
+  
+  // Bind save blog post
+  const newForm = form.cloneNode(true);
+  form.parentNode.replaceChild(newForm, form);
+  newForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveBlogPost();
+  });
+  
+  // Render Dynamic Image Selector
+  renderImageSelector('post-image-selector-grid', 'post-image-select', selectedImage);
+  
+  modal.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function saveBlogPost() {
+  const editIdVal = document.getElementById('edit-post-id').value;
+  const title = document.getElementById('post-title').value.trim();
+  const category = document.getElementById('post-category').value;
+  const author = document.getElementById('post-author').value.trim();
+  const summary = document.getElementById('post-summary').value.trim();
+  const content = document.getElementById('post-content').value.trim();
+  const isPremium = document.getElementById('post-is-premium').checked;
+  
+  // Resolve Image এset path
+  let image = '';
+  const selectedImg = document.querySelector('input[name="post-image-select"]:checked').value;
+  if (selectedImg === 'custom') {
+    image = document.getElementById('post-custom-image-url').value.trim() || './assets/neat_dish.png';
+  } else {
+    image = selectedImg;
+  }
+  
+  const categoryMap = {
+    tip: '케이터링 꿀팁',
+    recipe: '전통 조리 비법',
+    story: '식재료 이야기',
+    review: '고객 리얼 후기'
+  };
+  const categoryName = categoryMap[category] || '전통 푸드 매거진';
+  
+  if (editIdVal) {
+    // EDIT
+    const id = parseInt(editIdVal);
+    const index = BLOG_POSTS.findIndex(p => p.id === id);
+    if (index !== -1) {
+      BLOG_POSTS[index] = {
+        ...BLOG_POSTS[index],
+        title,
+        category,
+        categoryName,
+        author,
+        summary,
+        content,
+        isPremium,
+        image
+      };
+      saveBlogPostsToDB();
+      alert('매거진 콘텐츠를 완벽히 수정하였습니다.');
+    }
+  } else {
+    // CREATE
+    const newId = BLOG_POSTS.length > 0 ? Math.max(...BLOG_POSTS.map(p => p.id)) + 1 : 1;
+    const date = new Date().toISOString().substring(0, 10);
+    
+    const newPost = {
+      id: newId,
+      title,
+      category,
+      categoryName,
+      author,
+      summary,
+      content,
+      isPremium,
+      date,
+      image
+    };
+    
+    BLOG_POSTS.unshift(newPost); // Add new post at top of list
+    saveBlogPostsToDB();
+    alert('새로운 한식 매거진 콘텐츠가 성공적으로 등록되었습니다.');
+  }
+  
+  closeAllModals();
+  renderBlogPosts();
+}
+
+function deleteBlogPost(id) {
+  const index = BLOG_POSTS.findIndex(p => p.id === id);
+  if (index !== -1) {
+    BLOG_POSTS.splice(index, 1);
+    saveBlogPostsToDB();
+    alert('해당 매거진 콘텐츠를 성공적으로 삭제하였습니다.');
+    renderBlogPosts();
+  }
+}
+
+
+// ==================== [H] ADMIN PAGE & DASHBOARD CRUD CONTROLLERS ====================
+
+function getAdminHTML() {
+  const currentTab = state.adminSubTab || 'courses';
+  
+  // Calculate Statistics
+  const reservations = JSON.parse(localStorage.getItem('yori_reservations') || '[]');
+  const totalBookings = reservations.length;
+  const totalRevenue = reservations.reduce((sum, res) => sum + (res.paidAmount || 0), 0);
+  
+  return `
+    <section class="section-padding container-inner">
+      <div class="section-header">
+        <span class="section-title-sub">YORISORI MANAGEMENT CENTER</span>
+        <h2 class="section-title font-serif">요리소리 통합 관리자 대시보드</h2>
+        <p style="color: var(--text-muted); margin-top: 0.5rem; font-size: 0.95rem;">코스 가격, 개별 메뉴, 고객 예약 로그 및 실시간 매출 정보를 총괄 관리합니다.</p>
+      </div>
+
+      <!-- Overview Stats Cards -->
+      <div class="admin-stats-container">
+        <div class="admin-stat-card">
+          <div class="stat-icon-wrap">📅</div>
+          <div class="stat-info">
+            <span class="stat-label">총 누적 예약 건수</span>
+            <h4 class="stat-value font-serif">${totalBookings} 건</h4>
+          </div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="stat-icon-wrap" style="background: rgba(197, 168, 128, 0.1); color: var(--accent);">💰</div>
+          <div class="stat-info">
+            <span class="stat-label">총 누적 매출 정산</span>
+            <h4 class="stat-value font-serif" style="color: var(--accent);">${totalRevenue.toLocaleString()} 원</h4>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Tab Navigation -->
+      <div class="admin-tab-nav font-serif">
+        <button class="admin-tab-btn ${currentTab === 'courses' ? 'active' : ''}" data-admin-tab="courses">✨ 추천 코스 관리</button>
+        <button class="admin-tab-btn ${currentTab === 'menus' ? 'active' : ''}" data-admin-tab="menus">🥬 개별 메뉴 관리</button>
+        <button class="admin-tab-btn ${currentTab === 'reservations' ? 'active' : ''}" data-admin-tab="reservations">📜 고객 예약 및 정산 관리</button>
+        <button class="admin-tab-btn ${currentTab === 'estimate' ? 'active' : ''}" data-admin-tab="estimate">📊 실시간 견적 및 옵션 설정</button>
+      </div>
+
+      <!-- Dynamic Tab Panels -->
+      <div class="admin-panel-content" id="admin-panel-container">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+  `;
+}
+
+function renderAdminDashboardPanel() {
+  const container = document.getElementById('admin-panel-container');
+  if (!container) return;
+  
+  const tab = state.adminSubTab || 'courses';
+  
+  if (tab === 'courses') {
+    container.innerHTML = getAdminCoursesHTML();
+    bindAdminCoursesEvents();
+  } else if (tab === 'menus') {
+    container.innerHTML = getAdminMenusHTML();
+    bindAdminMenusEvents();
+  } else if (tab === 'reservations') {
+    container.innerHTML = getAdminReservationsHTML();
+    bindAdminReservationsEvents();
+  } else if (tab === 'estimate') {
+    container.innerHTML = getAdminEstimateHTML();
+    bindAdminEstimateEvents();
+  }
+}
+
+// --- TAB 1: Admin Courses ---
+function getAdminCoursesHTML() {
+  return `
+    <div class="admin-courses-section">
+      <div class="admin-sub-header">
+        <h3 class="font-serif">추천 코스 리스트</h3>
+        <p>홈 화면 및 코스 안내 페이지의 3대 코스 정보를 편집합니다.</p>
+      </div>
+      <div class="admin-courses-grid">
+        ${COURSES.map(course => `
+          <div class="admin-course-row-card">
+            <img src="${course.image}" alt="${course.title}" class="admin-course-img">
+            <div class="admin-course-details">
+              <span class="admin-course-badge">${course.badge}</span>
+              <h4 class="font-serif">${course.title}</h4>
+              <p class="admin-course-price">1인당 ${course.price.toLocaleString()}원</p>
+              <p class="admin-course-desc">${course.desc}</p>
+              <div class="admin-course-highlights">
+                <strong>핵심 특징:</strong> ${course.highlights.join(', ')}
+              </div>
+              <button class="btn-admin-course-edit font-serif" data-course-code="${course.code}">✍️ 코스 정보 수정</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function bindAdminCoursesEvents() {
+  document.querySelectorAll('.btn-admin-course-edit').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const code = btn.getAttribute('data-course-code');
+      openCourseEditorModal(code);
+    });
+  });
+}
+
+function openCourseEditorModal(code) {
+  const course = COURSES.find(c => c.code === code);
+  if (!course) return;
+  
+  const modal = document.getElementById('course-editor-modal');
+  const form = document.getElementById('yori-course-form');
+  
+  form.reset();
+  document.getElementById('edit-course-code').value = course.code;
+  document.getElementById('course-title').value = course.title;
+  document.getElementById('course-badge').value = course.badge;
+  document.getElementById('course-price').value = course.price;
+  document.getElementById('course-desc').value = course.desc;
+  document.getElementById('course-highlights').value = course.highlights.join('\n');
+  document.getElementById('course-custom-image-url-group').style.display = 'none';
+  document.getElementById('course-custom-image-url').value = '';
+  
+  // Re-bind submit to form (cloned to prevent multiple submits)
+  const newForm = form.cloneNode(true);
+  form.parentNode.replaceChild(newForm, form);
+  
+  newForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveCourseEdit();
+  });
+  
+  // Render Dynamic Image Selector
+  renderImageSelector('course-image-selector-grid', 'course-image-select', course.image);
+  
+  modal.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function saveCourseEdit() {
+  const code = document.getElementById('edit-course-code').value;
+  const title = document.getElementById('course-title').value.trim();
+  const badge = document.getElementById('course-badge').value.trim();
+  const price = parseInt(document.getElementById('course-price').value);
+  const desc = document.getElementById('course-desc').value.trim();
+  const highlights = document.getElementById('course-highlights').value.split('\n').map(h => h.trim()).filter(h => h !== '');
+  
+  let image = '';
+  const selectedImg = document.querySelector('input[name="course-image-select"]:checked').value;
+  if (selectedImg === 'custom') {
+    image = document.getElementById('course-custom-image-url').value.trim() || './assets/neat_catering_setup.png';
+  } else {
+    image = selectedImg;
+  }
+  
+  const idx = COURSES.findIndex(c => c.code === code);
+  if (idx !== -1) {
+    COURSES[idx] = {
+      ...COURSES[idx],
+      title,
+      badge,
+      price,
+      desc,
+      highlights,
+      image
+    };
+    saveCoursesToDB();
+    alert('추천 코스 정보가 실시간으로 성공적으로 반영되었습니다.');
+    closeAllModals();
+    
+    // Dynamic refresh admin and pages
+    renderAdminDashboardPanel();
+  }
+}
+
+
+// --- TAB 2: Admin Menus ---
+let activeAdminMenuCat = 'appetizer';
+
+function getAdminMenusHTML() {
+  return `
+    <div class="admin-menus-section">
+      <div class="admin-sub-header-row">
+        <div class="admin-sub-header">
+          <h3 class="font-serif">개별 메뉴 단품 관리</h3>
+          <p>카테고리별 개별 한식 요리를 조회하고 추가/수정/삭제합니다.</p>
+        </div>
+        <button class="btn-admin-add-menu font-serif" id="btn-admin-add-menu-item">➕ 새 요리 추가</button>
+      </div>
+
+      <!-- Categories Sub-tabs -->
+      <div class="admin-menu-tabs font-serif">
+        <button class="admin-menu-tab-btn ${activeAdminMenuCat === 'appetizer' ? 'active' : ''}" data-admin-cat="appetizer">전채 요리</button>
+        <button class="admin-menu-tab-btn ${activeAdminMenuCat === 'main' ? 'active' : ''}" data-admin-cat="main">메인 요리</button>
+        <button class="admin-menu-tab-btn ${activeAdminMenuCat === 'side' ? 'active' : ''}" data-admin-cat="side">정찬 & 식사</button>
+        <button class="admin-menu-tab-btn ${activeAdminMenuCat === 'dessert' ? 'active' : ''}" data-admin-cat="dessert">전통 디저트</button>
+      </div>
+
+      <!-- Menus Item Grid -->
+      <div class="admin-menus-grid">
+        ${(MENU_ITEMS[activeAdminMenuCat] || []).length === 0 ? `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 4rem 0; border: 1px dashed #ebdcb7; background: #fffcf8; border-radius: 12px;">
+            <span style="font-size: 2.5rem;">🥬</span>
+            <h4 class="font-serif" style="margin-top: 1rem; color: var(--primary);">등록된 요리가 없습니다.</h4>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top:0.3rem;">오른쪽 위의 [새 요리 추가] 버튼을 눌러보세요.</p>
+          </div>
+        ` : (MENU_ITEMS[activeAdminMenuCat] || []).map(item => `
+          <div class="admin-menu-card-item">
+            <img src="${item.image}" alt="${item.title}" class="admin-menu-card-img">
+            <div class="admin-menu-card-body">
+              <h4 class="font-serif">${item.title}</h4>
+              <p class="admin-menu-item-desc">${item.desc}</p>
+              <div class="admin-menu-item-ingredients">
+                <strong>원재료:</strong> ${item.ingredients}
+              </div>
+              <div class="admin-menu-card-actions">
+                <button class="btn-admin-menu-item-edit" data-item-id="${item.id}">수정</button>
+                <button class="btn-admin-menu-item-delete" data-item-id="${item.id}">삭제</button>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function bindAdminMenusEvents() {
+  // Category switching
+  document.querySelectorAll('.admin-menu-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeAdminMenuCat = btn.getAttribute('data-admin-cat');
+      const container = document.getElementById('admin-panel-container');
+      if (container) {
+        container.innerHTML = getAdminMenusHTML();
+        bindAdminMenusEvents();
+      }
+    });
+  });
+
+  // Add Item trigger
+  document.getElementById('btn-admin-add-menu-item').addEventListener('click', () => {
+    openMenuItemEditorModal();
+  });
+
+  // Edit Item trigger
+  document.querySelectorAll('.btn-admin-menu-item-edit').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-item-id');
+      openMenuItemEditorModal(id);
+    });
+  });
+
+  // Delete Item trigger
+  document.querySelectorAll('.btn-admin-menu-item-delete').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-item-id');
+      if (confirm('이 개별 요리를 갤러리에서 영구히 삭제하시겠습니까?')) {
+        deleteMenuItem(id);
+      }
+    });
+  });
+}
+
+function openMenuItemEditorModal(itemId = null) {
+  const modal = document.getElementById('menu-item-editor-modal');
+  const form = document.getElementById('yori-menu-item-form');
+  const titleEl = document.getElementById('menu-item-modal-title');
+  const submitBtn = document.getElementById('btn-menu-item-submit');
+  
+  form.reset();
+  document.getElementById('edit-menu-item-id').value = '';
+  document.getElementById('menu-item-custom-image-url-group').style.display = 'none';
+  document.getElementById('menu-item-custom-image-url').value = '';
+  
+  let selectedImage = './assets/neat_dish.png';
+  
+  if (itemId) {
+    // EDIT MODE
+    const item = ALL_MENU_ITEMS.find(i => i.id === itemId);
+    if (!item) return;
+    
+    titleEl.textContent = '개별 상세 메뉴 수정 (관리자)';
+    submitBtn.textContent = '메뉴 수정 완료';
+    
+    document.getElementById('edit-menu-item-id').value = item.id;
+    document.getElementById('menu-item-title').value = item.title;
+    document.getElementById('menu-item-category').value = item.category;
+    document.getElementById('menu-item-desc').value = item.desc;
+    document.getElementById('menu-item-ingredients').value = item.ingredients;
+    
+    selectedImage = item.image;
+  } else {
+    // CREATE MODE
+    titleEl.textContent = '개별 상세 메뉴 등록 (관리자)';
+    submitBtn.textContent = '메뉴 신규 저장';
+    document.getElementById('menu-item-category').value = activeAdminMenuCat;
+  }
+  
+  // Clone to avoid multiple binds
+  const newForm = form.cloneNode(true);
+  form.parentNode.replaceChild(newForm, form);
+  
+  newForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveMenuItem();
+  });
+  
+  // Render Dynamic Image Selector
+  renderImageSelector('menu-item-image-selector-grid', 'menu-item-image-select', selectedImage);
+  
+  modal.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function saveMenuItem() {
+  const editIdVal = document.getElementById('edit-menu-item-id').value;
+  const title = document.getElementById('menu-item-title').value.trim();
+  const category = document.getElementById('menu-item-category').value;
+  const desc = document.getElementById('menu-item-desc').value.trim();
+  const ingredients = document.getElementById('menu-item-ingredients').value.trim();
+  
+  let image = '';
+  const selectedImg = document.querySelector('input[name="menu-item-image-select"]:checked').value;
+  if (selectedImg === 'custom') {
+    image = document.getElementById('menu-item-custom-image-url').value.trim() || './assets/neat_dish.png';
+  } else {
+    image = selectedImg;
+  }
+  
+  if (editIdVal) {
+    // EDIT
+    const index = ALL_MENU_ITEMS.findIndex(i => i.id === editIdVal);
+    if (index !== -1) {
+      ALL_MENU_ITEMS[index] = {
+        ...ALL_MENU_ITEMS[index],
+        title,
+        category,
+        desc,
+        ingredients,
+        image
+      };
+      saveMenuItemsToDB();
+      alert('해당 개별 단품 요리가 성공적으로 수정되었습니다.');
+    }
+  } else {
+    // CREATE
+    const prefix = category === 'appetizer' ? 'a' : category === 'main' ? 'm' : category === 'side' ? 's' : 'd';
+    const catItems = ALL_MENU_ITEMS.filter(i => i.id.startsWith(prefix));
+    const ids = catItems.map(i => parseInt(i.id.substring(1))).filter(Number.isInteger);
+    const maxVal = ids.length > 0 ? Math.max(...ids) : 0;
+    const newId = prefix + (maxVal + 1);
+    
+    const newItem = {
+      id: newId,
+      title,
+      category,
+      desc,
+      ingredients,
+      image
+    };
+    
+    ALL_MENU_ITEMS.push(newItem);
+    saveMenuItemsToDB();
+    alert('새로운 개별 요리가 갤러리에 정상 등록되었습니다.');
+  }
+  
+  closeAllModals();
+  activeAdminMenuCat = category; // Switch active tab to saved category
+  renderAdminDashboardPanel();
+}
+
+function deleteMenuItem(id) {
+  const index = ALL_MENU_ITEMS.findIndex(i => i.id === id);
+  if (index !== -1) {
+    ALL_MENU_ITEMS.splice(index, 1);
+    saveMenuItemsToDB();
+    alert('요리가 성공적으로 삭제되었습니다.');
+    renderAdminDashboardPanel();
+  }
+}
+
+
+// --- TAB 3: Admin Reservations ---
+function getAdminReservationsHTML() {
+  const reservations = JSON.parse(localStorage.getItem('yori_reservations') || '[]');
+  
+  return `
+    <div class="admin-reservations-section">
+      <div class="admin-sub-header">
+        <h3 class="font-serif">고객 예약 및 정산 정보 일람</h3>
+        <p>실시간 모의결제 시뮬레이터를 통과한 예약 데이터베이스의 내역을 모니터링합니다.</p>
+      </div>
+
+      ${reservations.length === 0 ? `
+        <div style="text-align: center; padding: 5rem 0; border: 1px dashed #ebdcb7; background: #fffcf8; border-radius: 12px;">
+          <span style="font-size: 2.5rem;">🍃</span>
+          <h4 class="font-serif" style="margin-top: 1rem; color: var(--primary);">누적 적재된 고객 예약이 없습니다.</h4>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-top:0.3rem;">[실시간 견적 • 예약] 탭에서 가상 3D 결제를 1회 완료하고 돌아와 보세요.</p>
+        </div>
+      ` : `
+        <div class="admin-table-wrapper">
+          <table class="admin-reservations-table">
+            <thead>
+              <tr>
+                <th>주문번호</th>
+                <th>예약자명 (연락처)</th>
+                <th>행사 희망일시</th>
+                <th>배송 장소</th>
+                <th>주문 코스 요금제</th>
+                <th>선택 옵션</th>
+                <th>결제 금액 (VAT)</th>
+                <th>특이사항</th>
+                <th>작업</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${reservations.map(res => {
+                const courseObj = COURSES.find(c => c.code === res.course);
+                const courseTitle = courseObj ? courseObj.title.split(' (')[0] : res.course;
+                
+                // Compile custom dynamic fields description
+                let customFieldsSummary = '';
+                if (res.customData) {
+                  customFieldsSummary = Object.keys(res.customData).map(k => {
+                    const fieldObj = BOOKING_FIELDS.find(f => f.id === k);
+                    const label = fieldObj ? fieldObj.label : k;
+                    const val = res.customData[k];
+                    if (val) {
+                      return `• ${label}: ${val}`;
+                    }
+                    return '';
+                  }).filter(line => line !== '').join('<br>');
+                } else {
+                  customFieldsSummary = `• 특이사항: ${res.requests || '없음'}`;
+                }
+                
+                return `
+                  <tr data-tx-id="${res.txId}">
+                    <td><span class="tx-id-badge font-serif">${res.txId}</span></td>
+                    <td><strong>${res.name}</strong><br><span style="font-size:0.75rem; color:#888;">${res.phone}</span></td>
+                    <td style="color: var(--point-green); font-weight:600;">${res.date}<br><span style="font-size:0.75rem; font-weight:normal;">${res.time}</span></td>
+                    <td><div class="table-text-cell truncate" title="${res.address}">${res.address}</div></td>
+                    <td><strong>${courseTitle}</strong><br><span style="font-size:0.8rem; color:#555;">${res.guests}인 기준</span></td>
+                    <td><div class="table-text-cell" style="font-size:0.75rem; color:#666;">${res.options.length > 0 ? res.options.join(', ') : '없음'}</div></td>
+                    <td><span class="table-paid-price font-serif">${res.paidAmount.toLocaleString()}원</span></td>
+                    <td><div class="table-text-cell note" style="max-height: 80px; overflow-y: auto; font-size:0.75rem; color:#555; white-space:normal; line-height:1.4;" title="${customFieldsSummary.replace(/<br>/g, '\n')}">${customFieldsSummary || '• 내역 없음'}</div></td>
+                    <td>
+                      <button class="btn-admin-cancel-reservation font-serif" data-tx-id="${res.txId}">예약 취소</button>
+                    </td>
+                  </tr>
+                `;
+              }).reverse().join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+function bindAdminReservationsEvents() {
+  document.querySelectorAll('.btn-admin-cancel-reservation').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const txId = btn.getAttribute('data-tx-id');
+      if (confirm(`경고: 주문번호 ${txId} 고객의 예약을 완전히 취소하고 환불 처리하시겠습니까?`)) {
+        cancelReservation(txId);
+      }
+    });
+  });
+}
+
+function cancelReservation(txId) {
+  let reservations = JSON.parse(localStorage.getItem('yori_reservations') || '[]');
+  const idx = reservations.findIndex(r => r.txId === txId);
+  if (idx !== -1) {
+    reservations.splice(idx, 1);
+    localStorage.setItem('yori_reservations', JSON.stringify(reservations));
+    state.reservations = reservations; // State sync
+    alert('해당 고객의 예약이 완전히 취소 및 정산 제외 처리되었습니다.');
+    
+    // Re-render admin view to refresh stats and tables
+    navigateTo('admin');
+  }
+}
+
+// --- TAB 4: Admin Estimate Range & Options ---
+function getAdminEstimateHTML() {
+  const slider = SLIDER_SETTINGS;
+  
+  return `
+    <div class="admin-estimate-section">
+      <!-- Section 1: Range Slider Bounds -->
+      <div class="admin-sub-card">
+        <div class="admin-sub-header">
+          <h3 class="font-serif">👥 고객 인원수 슬라이더 범위 설정</h3>
+          <p>실시간 견적 계산기에서 하객이 조절할 수 있는 인원수 슬라이더의 범위를 직접 구성합니다.</p>
+        </div>
+        <form id="slider-settings-form" class="editor-form" style="margin-top: 1.5rem;">
+          <div class="form-group-row">
+            <div class="form-group-quarter">
+              <label for="slider-min" style="font-size: 0.85rem; font-weight: 600; color: var(--primary); display: block; margin-bottom: 0.4rem;">최소 인원 (명)</label>
+              <input type="number" id="slider-min" value="${slider.min || 10}" min="1" required style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid #ebdcb7; background: #fff;">
+            </div>
+            <div class="form-group-quarter">
+              <label for="slider-max" style="font-size: 0.85rem; font-weight: 600; color: var(--primary); display: block; margin-bottom: 0.4rem;">최대 인원 (명)</label>
+              <input type="number" id="slider-max" value="${slider.max || 200}" min="1" required style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid #ebdcb7; background: #fff;">
+            </div>
+            <div class="form-group-quarter">
+              <label for="slider-step" style="font-size: 0.85rem; font-weight: 600; color: var(--primary); display: block; margin-bottom: 0.4rem;">조절 단위 (명)</label>
+              <input type="number" id="slider-step" value="${slider.step || 5}" min="1" required style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid #ebdcb7; background: #fff;">
+            </div>
+            <div class="form-group-quarter">
+              <label for="slider-default" style="font-size: 0.85rem; font-weight: 600; color: var(--primary); display: block; margin-bottom: 0.4rem;">기본값 인원수 (명)</label>
+              <input type="number" id="slider-default" value="${slider.defaultVal || 30}" min="1" required style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid #ebdcb7; background: #fff;">
+            </div>
+          </div>
+          <div style="text-align: right; margin-top: 1.5rem;">
+            <button type="submit" class="btn-admin-save font-serif">💾 슬라이더 범위 저장</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Section 2: Event Types CRUD -->
+      <div class="admin-sub-card">
+        <div class="admin-sub-header">
+          <h3 class="font-serif">🎉 행사 유형 카테고리 관리</h3>
+          <p>실시간 견적 페이지에서 고객이 선택하는 행사 카테고리(예: 하우스 웨딩, 기업 연찬회 등)를 구성합니다.</p>
+        </div>
+        <div class="event-types-management">
+          <div class="event-types-list-grid">
+            ${EVENT_TYPES.map((et, idx) => `
+              <div class="event-type-edit-card" data-index="${idx}">
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                  <span style="font-size:0.75rem; color:var(--text-muted); font-family: monospace; font-weight: 600;">코드: ${et.code}</span>
+                  <button type="button" class="btn-et-delete" data-code="${et.code}" style="background: none; border: none; color: #d9534f; cursor: pointer; font-size: 1.1rem; padding: 0;" title="행사유형 삭제">🗑️</button>
+                </div>
+                <input type="text" class="input-et-label" data-code="${et.code}" value="${et.label}" placeholder="행사명 입력" required>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Form to add new Event Type -->
+          <form id="add-event-type-form" class="editor-form" style="margin-top: 2rem; padding: 1.5rem; background: #fffdfb; border: 1px solid #ebdcb7; border-radius: 8px;">
+            <h4 class="font-serif" style="margin-bottom: 1rem; color: var(--primary); font-size: 1rem; font-weight: 600;">➕ 새 행사 유형 카테고리 추가</h4>
+            <div class="form-group-row" style="margin-bottom: 0; align-items: flex-end; display: flex; gap: 1rem; flex-wrap: wrap;">
+              <div class="form-group half" style="margin-bottom: 0; flex: 1; min-width: 200px;">
+                <label for="new-et-code" style="font-size: 0.85rem; font-weight: 600; color: var(--primary); display: block; margin-bottom: 0.4rem;">고유 영문 코드</label>
+                <input type="text" id="new-et-code" placeholder="예: seminar" required style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid #ebdcb7; background: #fff;">
+              </div>
+              <div class="form-group half" style="margin-bottom: 0; flex: 1; min-width: 200px;">
+                <label for="new-et-label" style="font-size: 0.85rem; font-weight: 600; color: var(--primary); display: block; margin-bottom: 0.4rem;">행사 유형 이름</label>
+                <input type="text" id="new-et-label" placeholder="예: 임원 세미나 리셉션" required style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid #ebdcb7; background: #fff;">
+              </div>
+              <button type="submit" class="btn-admin-save font-serif" style="height: 44px; padding: 0 1.8rem; border-radius: 8px;">추가하기</button>
+            </div>
+          </form>
+          <div style="text-align: right; margin-top: 1.5rem;">
+            <button type="button" id="btn-save-event-types" class="btn-admin-save font-serif">💾 행사 유형 명칭 수정사항 저장</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 3: Premium Options CRUD -->
+      <div class="admin-sub-card">
+        <div class="admin-sub-header-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+          <div class="admin-sub-header">
+            <h3 class="font-serif">🍷 추가 명품 옵션 서비스 관리</h3>
+            <p>견적서에서 고객이 체크할 수 있는 현장 추가 셰프 서비스, 전통주 페어링 등의 고급 항목을 관리합니다.</p>
+          </div>
+          <button type="button" class="btn-admin-add-option font-serif" id="btn-admin-add-option">➕ 새 옵션 추가</button>
+        </div>
+        
+        <div class="admin-table-wrapper" style="margin-top: 1.5rem; overflow-x: auto;">
+          <table class="admin-reservations-table">
+            <thead>
+              <tr>
+                <th>코드</th>
+                <th>옵션명</th>
+                <th>가격 모델</th>
+                <th>단가</th>
+                <th>설명</th>
+                <th>작업</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${Object.values(EXTRA_OPTIONS).length === 0 ? `
+                <tr>
+                  <td colspan="6" style="text-align:center; padding: 3rem 0; color:var(--text-muted);">등록된 명품 옵션이 없습니다.</td>
+                </tr>
+              ` : Object.values(EXTRA_OPTIONS).map(opt => `
+                <tr>
+                  <td><span class="tx-id-badge font-serif" style="background:#f4f0e6; color:var(--primary); border: 1px solid #ebdcb7;">${opt.id}</span></td>
+                  <td><strong>${opt.name}</strong></td>
+                  <td>
+                    <span class="badge-role ${opt.type === 'fixed' ? 'role-admin' : 'role-member'}" style="font-size:0.75rem; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; display: inline-block;">
+                      ${opt.type === 'fixed' ? 'Fixed (회당 고정)' : 'Per-Guest (1인당)'}
+                    </span>
+                  </td>
+                  <td><strong style="color:var(--point-red); font-size: 0.95rem;">${opt.price.toLocaleString()}원</strong></td>
+                  <td><div class="table-text-cell" style="max-width: 250px; font-size:0.8rem; color:#666; white-space: normal; line-height: 1.4;" title="${opt.desc}">${opt.desc}</div></td>
+                  <td>
+                    <div style="display: flex; gap: 0.4rem;">
+                      <button type="button" class="btn-admin-opt-edit" data-opt-id="${opt.id}">수정</button>
+                      <button type="button" class="btn-admin-opt-delete" data-opt-id="${opt.id}" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; background: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;">삭제</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Section 4: Booking Form Fields CRUD -->
+      <div class="admin-sub-card" style="margin-top: 2rem;">
+        <div class="admin-sub-header-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+          <div class="admin-sub-header">
+            <h3 class="font-serif">📋 예약 신청자 인적 사항 입력 항목 설정</h3>
+            <p>실시간 예약 신청 시 고객에게 요청할 입력 양식 필드(예약자명, 연락처, 회사명 등)를 직접 커스텀 수정하고 관리합니다.</p>
+          </div>
+          <button type="button" class="btn-admin-add-option font-serif" id="btn-admin-add-field" style="background: var(--accent);">➕ 새 입력 항목 추가</button>
+        </div>
+        
+        <div class="admin-table-wrapper" style="margin-top: 1.5rem; overflow-x: auto;">
+          <table class="admin-reservations-table">
+            <thead>
+              <tr>
+                <th>코드 (ID)</th>
+                <th>항목 명칭 (Label)</th>
+                <th>유형</th>
+                <th>너비</th>
+                <th>필수 여부</th>
+                <th>노출 상태</th>
+                <th>작업</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${BOOKING_FIELDS.map(f => `
+                <tr>
+                  <td><span class="tx-id-badge font-serif" style="background:#f4f0e6; color:var(--primary); border: 1px solid #ebdcb7;">${f.id}</span></td>
+                  <td><strong>${f.label}</strong></td>
+                  <td><span style="font-family: monospace; font-size: 0.85rem; font-weight: 600; color:#555;">${f.type}</span></td>
+                  <td><span style="font-size:0.85rem; color:#666;">${f.width === 'half' ? 'Half (2열 배치)' : 'Full (1열 배치)'}</span></td>
+                  <td>
+                    <span style="font-size:0.75rem; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; display: inline-block; background: ${f.required ? 'rgba(217, 83, 79, 0.1); color: #d9534f;' : '#f5f5f5; color: #777;'}">
+                      ${f.required ? '필수 입력' : '선택 입력'}
+                    </span>
+                  </td>
+                  <td>
+                    <span style="font-size:0.75rem; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; display: inline-block; background: ${f.enabled ? 'rgba(91, 112, 101, 0.1); color: var(--point-green);' : '#f5f5f5; color: #777;'}">
+                      ${f.enabled ? '👀 예약창 노출' : '❌ 숨김 상태'}
+                    </span>
+                  </td>
+                  <td>
+                    <div style="display: flex; gap: 0.4rem;">
+                      <button type="button" class="btn-admin-field-edit" data-field-id="${f.id}" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; background: #fcfaf5; border: 1px solid var(--accent); color: var(--accent-dark); border-radius: 4px; cursor: pointer; font-weight: 600;">수정</button>
+                      <button type="button" class="btn-admin-field-delete" data-field-id="${f.id}" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; background: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;">삭제</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindAdminEstimateEvents() {
+  // 1. Save slider settings
+  const sliderForm = document.getElementById('slider-settings-form');
+  if (sliderForm) {
+    sliderForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const min = parseInt(document.getElementById('slider-min').value);
+      const max = parseInt(document.getElementById('slider-max').value);
+      const step = parseInt(document.getElementById('slider-step').value);
+      const defaultVal = parseInt(document.getElementById('slider-default').value);
+      
+      if (min >= max) {
+        alert('최소 인원이 최대 인원보다 크거나 같을 수 없습니다.');
+        return;
+      }
+      if (defaultVal < min || defaultVal > max) {
+        alert('기본 인원값은 최소인원과 최대인원 범위 내여야 합니다.');
+        return;
+      }
+      
+      SLIDER_SETTINGS.min = min;
+      SLIDER_SETTINGS.max = max;
+      SLIDER_SETTINGS.step = step;
+      SLIDER_SETTINGS.defaultVal = defaultVal;
+      
+      saveEstimateDB();
+      alert('참석 인원수 슬라이더 범위 설정이 성공적으로 저장되었습니다.');
+      renderAdminDashboardPanel();
+    });
+  }
+
+  // 2. Add event type
+  const addEtForm = document.getElementById('add-event-type-form');
+  if (addEtForm) {
+    addEtForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('new-et-code').value.trim().toLowerCase();
+      const label = document.getElementById('new-et-label').value.trim();
+      
+      if (!code || !label) return;
+      
+      if (EVENT_TYPES.some(t => t.code === code)) {
+        alert('이미 존재하는 고유 영문 코드입니다.');
+        return;
+      }
+      
+      EVENT_TYPES.push({ code, label });
+      saveEstimateDB();
+      alert('새로운 행사 유형 카테고리가 정상 등록되었습니다.');
+      renderAdminDashboardPanel();
+    });
+  }
+
+  // 3. Save event types label edits
+  const saveEtBtn = document.getElementById('btn-save-event-types');
+  if (saveEtBtn) {
+    saveEtBtn.addEventListener('click', () => {
+      let updated = false;
+      document.querySelectorAll('.input-et-label').forEach(input => {
+        const code = input.getAttribute('data-code');
+        const label = input.value.trim();
+        if (code && label) {
+          const type = EVENT_TYPES.find(t => t.code === code);
+          if (type && type.label !== label) {
+            type.label = label;
+            updated = true;
+          }
+        }
+      });
+      
+      if (updated) {
+        saveEstimateDB();
+        alert('행사 유형 명칭이 성공적으로 수정 저장되었습니다.');
+      } else {
+        alert('변경 사항이 없습니다.');
+      }
+      renderAdminDashboardPanel();
+    });
+  }
+
+  // 4. Delete event type
+  document.querySelectorAll('.btn-et-delete').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const code = btn.getAttribute('data-code');
+      if (confirm(`이 행사 유형('${code}')을 삭제하시겠습니까?`)) {
+        const idx = EVENT_TYPES.findIndex(t => t.code === code);
+        if (idx !== -1) {
+          EVENT_TYPES.splice(idx, 1);
+          saveEstimateDB();
+          alert('행사 유형이 성공적으로 삭제되었습니다.');
+          renderAdminDashboardPanel();
+        }
+      }
+    });
+  });
+
+  // 5. Add new premium option
+  const addOptBtn = document.getElementById('btn-admin-add-option');
+  if (addOptBtn) {
+    addOptBtn.addEventListener('click', () => {
+      openOptionEditorModal();
+    });
+  }
+
+  // 6. Edit premium option
+  document.querySelectorAll('.btn-admin-opt-edit').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const optId = btn.getAttribute('data-opt-id');
+      openOptionEditorModal(optId);
+    });
+  });
+
+  // 7. Delete premium option
+  document.querySelectorAll('.btn-admin-opt-delete').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const optId = btn.getAttribute('data-opt-id');
+      if (confirm(`이 추가 옵션('${optId}') 서비스를 영구히 삭제하시겠습니까?`)) {
+        deleteOptionItem(optId);
+      }
+    });
+  });
+
+  // 8. Add new booking field
+  const addFieldBtn = document.getElementById('btn-admin-add-field');
+  if (addFieldBtn) {
+    addFieldBtn.addEventListener('click', () => {
+      openFieldEditorModal();
+    });
+  }
+
+  // 9. Edit booking field
+  document.querySelectorAll('.btn-admin-field-edit').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const fieldId = btn.getAttribute('data-field-id');
+      openFieldEditorModal(fieldId);
+    });
+  });
+
+  // 10. Delete booking field
+  document.querySelectorAll('.btn-admin-field-delete').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const fieldId = btn.getAttribute('data-field-id');
+      deleteFieldItem(fieldId);
+    });
+  });
+}
+
+function openFieldEditorModal(fieldId = null) {
+  const modal = document.getElementById('field-editor-modal');
+  const form = document.getElementById('yori-field-form');
+  const titleEl = document.getElementById('field-modal-title');
+  const submitBtn = document.getElementById('btn-field-submit');
+  
+  form.reset();
+  document.getElementById('edit-field-id-key').value = '';
+  document.getElementById('field-id').disabled = false;
+  document.getElementById('field-options-group').style.display = 'none';
+  
+  const isDefaultField = fieldId && ['name', 'phone', 'date', 'time', 'address', 'requests'].includes(fieldId);
+  
+  if (fieldId) {
+    // EDIT MODE
+    const f = BOOKING_FIELDS.find(item => item.id === fieldId);
+    if (!f) return;
+    
+    titleEl.textContent = '예약 입력 항목 수정 (관리자)';
+    submitBtn.textContent = '입력 항목 수정 완료';
+    
+    document.getElementById('edit-field-id-key').value = f.id;
+    document.getElementById('field-id').value = f.id;
+    
+    if (isDefaultField) {
+      document.getElementById('field-id').disabled = true; // Block ID editing for default fields
+    }
+    
+    document.getElementById('field-label').value = f.label;
+    document.getElementById('field-type').value = f.type;
+    document.getElementById('field-width').value = f.width;
+    document.getElementById('field-placeholder').value = f.placeholder || '';
+    document.getElementById('field-required').checked = f.required;
+    document.getElementById('field-enabled').checked = f.enabled;
+    
+    if (f.type === 'select') {
+      document.getElementById('field-options-group').style.display = 'block';
+      document.getElementById('field-options').value = f.options || '';
+    }
+  } else {
+    // CREATE MODE
+    titleEl.textContent = '예약 입력 항목 등록 (관리자)';
+    submitBtn.textContent = '입력 항목 신규 저장';
+  }
+  
+  // Clone form to clear event listeners
+  const newForm = form.cloneNode(true);
+  form.parentNode.replaceChild(newForm, form);
+  
+  // Setup type toggle listener on new form elements
+  const typeSelect = newForm.querySelector('#field-type');
+  const optionsGroup = newForm.querySelector('#field-options-group');
+  typeSelect.addEventListener('change', (e) => {
+    if (e.target.value === 'select') {
+      optionsGroup.style.display = 'block';
+    } else {
+      optionsGroup.style.display = 'none';
+    }
+  });
+  
+  newForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveFieldItem();
+  });
+  
+  modal.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function saveFieldItem() {
+  const editIdVal = document.getElementById('edit-field-id-key').value;
+  const id = document.getElementById('field-id').value.trim();
+  const label = document.getElementById('field-label').value.trim();
+  const type = document.getElementById('field-type').value;
+  const width = document.getElementById('field-width').value;
+  const placeholder = document.getElementById('field-placeholder').value.trim();
+  const required = document.getElementById('field-required').checked;
+  const enabled = document.getElementById('field-enabled').checked;
+  const options = document.getElementById('field-options').value.trim();
+  
+  if (!id || !label) {
+    alert('모든 필수 항목을 입력해주세요.');
+    return;
+  }
+  
+  if (type === 'select' && !options) {
+    alert('드롭다운(select) 유형은 선택지 목록을 최소 1개 이상 입력하셔야 합니다.');
+    return;
+  }
+  
+  if (editIdVal) {
+    // EDIT
+    const index = BOOKING_FIELDS.findIndex(item => item.id === editIdVal);
+    if (index !== -1) {
+      BOOKING_FIELDS[index] = {
+        ...BOOKING_FIELDS[index],
+        label,
+        type,
+        width,
+        placeholder,
+        required,
+        enabled,
+        options: type === 'select' ? options : ''
+      };
+      saveEstimateDB();
+      alert('예약 입력 항목이 성공적으로 수정되었습니다.');
+    }
+  } else {
+    // CREATE
+    if (BOOKING_FIELDS.some(item => item.id === id)) {
+      alert('이미 존재하는 입력 필드 고유 키입니다. 다른 영문 ID를 입력해주세요.');
+      return;
+    }
+    
+    const newField = {
+      id,
+      label,
+      type,
+      width,
+      placeholder,
+      required,
+      enabled,
+      options: type === 'select' ? options : ''
+    };
+    BOOKING_FIELDS.push(newField);
+    saveEstimateDB();
+    alert('새로운 예약 입력 항목이 성공적으로 등록되었습니다.');
+  }
+  
+  closeAllModals();
+  renderAdminDashboardPanel();
+}
+
+function deleteFieldItem(fieldId) {
+  const isDefaultField = ['name', 'phone', 'date', 'time', 'address', 'requests'].includes(fieldId);
+  if (isDefaultField) {
+    alert('기본 시스템 입력 필드는 삭제가 불가능합니다. 예약 창에서 안 보이게 하려면 [수정]을 누르신 뒤 [예약 신청 화면에 노출] 체크를 해제해 주세요.');
+    return;
+  }
+  
+  if (confirm(`정말로 이 입력 항목('${fieldId}')을 삭제하시겠습니까? 관련 데이터 유지가 안전하지 않을 수 있습니다.`)) {
+    const idx = BOOKING_FIELDS.findIndex(item => item.id === fieldId);
+    if (idx !== -1) {
+      BOOKING_FIELDS.splice(idx, 1);
+      saveEstimateDB();
+      alert('입력 항목이 성공적으로 삭제되었습니다.');
+      renderAdminDashboardPanel();
+    }
+  }
+}
+
+function openOptionEditorModal(optionId = null) {
+  const modal = document.getElementById('option-editor-modal');
+  const form = document.getElementById('yori-option-form');
+  const titleEl = document.getElementById('option-modal-title');
+  const submitBtn = document.getElementById('btn-option-submit');
+  
+  form.reset();
+  document.getElementById('edit-option-id').value = '';
+  document.getElementById('option-code').disabled = false;
+  
+  if (optionId) {
+    // EDIT MODE
+    const opt = EXTRA_OPTIONS[optionId];
+    if (!opt) return;
+    
+    titleEl.textContent = '추가 명품 옵션 수정 (관리자)';
+    submitBtn.textContent = '옵션 수정 완료';
+    
+    document.getElementById('edit-option-id').value = opt.id;
+    document.getElementById('option-code').value = opt.id;
+    document.getElementById('option-code').disabled = true; // primary key code lock
+    document.getElementById('option-name').value = opt.name;
+    document.getElementById('option-type').value = opt.type;
+    document.getElementById('option-price').value = opt.price;
+    document.getElementById('option-desc').value = opt.desc;
+  } else {
+    // CREATE MODE
+    titleEl.textContent = '추가 명품 옵션 등록 (관리자)';
+    submitBtn.textContent = '옵션 신규 저장';
+  }
+  
+  // Clone form to clear event listeners
+  const newForm = form.cloneNode(true);
+  form.parentNode.replaceChild(newForm, form);
+  
+  newForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveOptionItem();
+  });
+  
+  modal.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function saveOptionItem() {
+  const editIdVal = document.getElementById('edit-option-id').value;
+  const code = document.getElementById('option-code').value.trim();
+  const name = document.getElementById('option-name').value.trim();
+  const type = document.getElementById('option-type').value;
+  const price = parseInt(document.getElementById('option-price').value);
+  const desc = document.getElementById('option-desc').value.trim();
+  
+  if (!code || !name || isNaN(price)) {
+    alert('모든 값을 정확히 입력해주세요.');
+    return;
+  }
+  
+  if (editIdVal) {
+    // EDIT
+    if (EXTRA_OPTIONS[editIdVal]) {
+      EXTRA_OPTIONS[editIdVal] = {
+        id: editIdVal,
+        name,
+        type,
+        price,
+        desc
+      };
+      saveEstimateDB();
+      alert('명품 옵션이 성공적으로 수정되었습니다.');
+    }
+  } else {
+    // CREATE
+    if (EXTRA_OPTIONS[code]) {
+      alert('이미 존재하는 고유 코드입니다. 다른 코드를 사용하세요.');
+      return;
+    }
+    EXTRA_OPTIONS[code] = {
+      id: code,
+      name,
+      type,
+      price,
+      desc
+    };
+    saveEstimateDB();
+    alert('새로운 명품 옵션이 정상 등록되었습니다.');
+  }
+  
+  closeAllModals();
+  renderAdminDashboardPanel();
+}
+
+function deleteOptionItem(optionId) {
+  if (EXTRA_OPTIONS[optionId]) {
+    delete EXTRA_OPTIONS[optionId];
+    saveEstimateDB();
+    alert('해당 명품 옵션이 정상 삭제되었습니다.');
+    renderAdminDashboardPanel();
+  }
+}
+
+function bindAdminEvents() {
+  // Tab switching
+  document.querySelectorAll('[data-admin-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.admin-tab-nav button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.adminSubTab = btn.getAttribute('data-admin-tab');
+      renderAdminDashboardPanel();
+    });
+  });
+
+  // Initial draw
+  renderAdminDashboardPanel();
 }

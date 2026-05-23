@@ -35,6 +35,9 @@
 
       <!-- Utility / Header CTA -->
       <div class="header-utility">
+        <!-- Desktop Dynamic Auth Wrapper -->
+        <div id="header-auth-wrapper" class="header-auth-wrapper"></div>
+        
         <button class="cta-header font-serif" id="header-cta" data-tab="booking">견적 예약하기</button>
         <!-- Mobile Menu Toggle -->
         <button class="mobile-toggle" id="mobile-menu-toggle" aria-label="메뉴 열기">
@@ -58,6 +61,10 @@
       <li><button class="drawer-link" id="mob-booking" data-tab="booking">실시간 견적 • 예약</button></li>
       <li><button class="drawer-link" id="mob-blog" data-tab="blog">요리소리 매거진</button></li>
     </ul>
+    
+    <!-- Mobile Dynamic Auth Wrapper -->
+    <div class="drawer-auth-section" id="drawer-auth-wrapper"></div>
+    
     <div class="drawer-footer">
       <button class="cta-drawer font-serif" id="drawer-cta" data-tab="booking">실시간 견적 예약</button>
     </div>
@@ -131,18 +138,172 @@
       </div>
       <div class="lock-modal-body">
         <p class="lock-explain">
-          이 글은 요리소리의 비법 조리법과 고급 식재료 스토리가 담긴 **멤버십 전용 프리미엄 매거진**입니다.
+          이 글은 요리소리의 깊은 조리 비법과 식재료 철학이 담긴 **멤버십 전용 프리미엄 매거진**입니다.
         </p>
         <div class="lock-guide-box">
           <p class="guide-text">
-            복잡한 회원가입 없이 블로그 우측 상단의 <strong>[회원 모드]</strong> 스위치를 켜주시면 즉시 모든 프리미엄 콘텐츠가 잠금 해제되어 감상하실 수 있습니다!
+            간단히 로그인하시거나 무료 회원가입을 하시면 모든 프리미엄 매거진 콘텐츠를 즉시 제한 없이 정독하실 수 있습니다!
           </p>
         </div>
         <div class="lock-action-container">
-          <button class="btn-unlock font-serif" id="btn-quick-unlock">즉시 회원 모드로 변경하기</button>
+          <button class="btn-unlock font-serif" id="btn-lock-login">로그인 및 가입하기</button>
+          <button class="btn-quick-unlock-member font-serif" id="btn-lock-quick-login">1초 간편 로그인 (테스트용)</button>
           <button class="btn-cancel-unlock modal-close-trigger">돌아가기</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 2A. Login Modal -->
+  <div class="modal" id="login-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content auth-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="auth-modal-header">
+        <h3 class="font-serif">요리소리 로그인</h3>
+        <p class="auth-subtitle">정갈한 식문화 커뮤니티에 오신 것을 환영합니다</p>
+      </div>
+      <form id="yori-login-form" class="auth-form">
+        <div class="form-group">
+          <label for="login-username">아이디</label>
+          <input type="text" id="login-username" placeholder="아이디를 입력하세요" required>
+        </div>
+        <div class="form-group">
+          <label for="login-password">비밀번호</label>
+          <input type="password" id="login-password" placeholder="비밀번호를 입력하세요" required>
+        </div>
+        <div class="auth-buttons">
+          <button type="submit" class="btn-auth-submit font-serif">로그인</button>
+        </div>
+      </form>
+      
+      <!-- Quick testing logins -->
+      <div class="quick-test-auth-section">
+        <span class="quick-title font-serif">1초 간편 로그인 (테스트용)</span>
+        <div class="quick-btn-grid">
+          <button type="button" class="btn-quick-login-member" id="btn-quick-login-user">일반 회원 로그인</button>
+          <button type="button" class="btn-quick-login-admin" id="btn-quick-login-admin">관리자 로그인</button>
+        </div>
+      </div>
+      
+      <div class="auth-modal-footer">
+        아직 회원이 아니신가요? <button type="button" class="btn-switch-auth" id="btn-go-signup">회원가입하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2B. Signup Modal -->
+  <div class="modal" id="signup-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content auth-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="auth-modal-header">
+        <h3 class="font-serif">요리소리 회원가입</h3>
+        <p class="auth-subtitle">멤버십에 가입하시고 프리미엄 조리 레시피를 만나보세요</p>
+      </div>
+      <form id="yori-signup-form" class="auth-form">
+        <div class="form-group">
+          <label for="signup-username">아이디</label>
+          <input type="text" id="signup-username" placeholder="사용할 아이디" required>
+        </div>
+        <div class="form-group">
+          <label for="signup-name">성함</label>
+          <input type="text" id="signup-name" placeholder="홍길동" required>
+        </div>
+        <div class="form-group">
+          <label for="signup-password">비밀번호</label>
+          <input type="password" id="signup-password" placeholder="비밀번호 입력" required>
+        </div>
+        <div class="form-group">
+          <label for="signup-password-confirm">비밀번호 확인</label>
+          <input type="password" id="signup-password-confirm" placeholder="비밀번호 재입력" required>
+        </div>
+        <div class="form-group">
+          <label class="label-with-badge">가입 권한 유형 <span class="badge-test-role">테스트 선택 가능</span></label>
+          <div class="role-selection-group">
+            <label class="role-radio-label">
+              <input type="radio" name="signup-role" value="member" checked>
+              <span>일반 회원</span>
+            </label>
+            <label class="role-radio-label">
+              <input type="radio" name="signup-role" value="admin">
+              <span>관리자 회원</span>
+            </label>
+          </div>
+        </div>
+        <div class="auth-buttons">
+          <button type="submit" class="btn-auth-submit font-serif">회원 가입 완료</button>
+        </div>
+      </form>
+      <div class="auth-modal-footer">
+        이미 계정이 있으신가요? <button type="button" class="btn-switch-auth" id="btn-go-login">로그인하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2C. Blog Editor Modal (For Admin Create & Edit) -->
+  <div class="modal" id="blog-editor-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content blog-editor-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="editor-modal-header">
+        <h3 class="font-serif" id="editor-modal-title">새 매거진 글 작성</h3>
+        <p class="editor-subtitle">요리소리의 조리 비법과 이야기를 담아보세요</p>
+      </div>
+      <form id="yori-blog-form" class="editor-form">
+        <input type="hidden" id="edit-post-id" value="">
+        
+        <div class="form-group">
+          <label for="post-title">글 제목</label>
+          <input type="text" id="post-title" placeholder="글 제목을 입력하세요" required>
+        </div>
+        
+        <div class="form-group-row">
+          <div class="form-group half">
+            <label for="post-category">카테고리</label>
+            <select id="post-category" required>
+              <option value="tip">케이터링 꿀팁</option>
+              <option value="recipe">전통 조리 비법</option>
+              <option value="story">식재료 이야기</option>
+              <option value="review">고객 리얼 후기</option>
+            </select>
+          </div>
+          <div class="form-group half">
+            <label for="post-author">작성자 명의</label>
+            <input type="text" id="post-author" placeholder="요리소리 에디터" required>
+          </div>
+        </div>
+        
+        <div class="form-group">
+          <label for="post-summary">요약 설명</label>
+          <input type="text" id="post-summary" placeholder="블로그 목록에 표시될 짧은 요약글을 입력하세요" required>
+        </div>
+        
+        <div class="form-group">
+          <label for="post-content">매거진 본문 내용 (HTML 서식 적용 가능)</label>
+          <textarea id="post-content" rows="8" placeholder="상세한 본문 내용을 입력하세요. <p>, <blockquote>, <strong> 태그를 사용하여 서식을 구성할 수 있습니다." required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>대표 이미지 선택</label>
+          <div class="image-selector-grid" id="post-image-selector-grid"></div>
+          <div class="custom-image-url-group" id="custom-image-url-group" style="display: none; margin-top: 0.8rem;">
+            <input type="url" id="post-custom-image-url" placeholder="https://example.com/image.jpg">
+          </div>
+        </div>
+
+        <div class="form-group checkbox-group" style="margin-top: 1rem;">
+          <label class="premium-checkbox-label">
+            <input type="checkbox" id="post-is-premium">
+            <span class="checkbox-text font-serif">🔑 멤버십 전용 프리미엄 매거진으로 지정</span>
+          </label>
+        </div>
+
+        <div class="editor-buttons">
+          <button type="submit" class="btn-editor-submit font-serif" id="btn-editor-submit">매거진 등록</button>
+          <button type="button" class="btn-editor-cancel modal-close-trigger">작성 취소</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -154,6 +315,113 @@
       <div class="blog-reader-body" id="blog-reader-body">
         <!-- Dynamic content filled by JS -->
       </div>
+    </div>
+  </div>
+
+  <!-- 3A. Course Editor Modal (For Admin Edit Course) -->
+  <div class="modal" id="course-editor-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content blog-editor-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="editor-modal-header">
+        <h3 class="font-serif" id="course-editor-modal-title">추천 코스 요금제 편집 (관리자)</h3>
+        <p class="editor-subtitle">코스의 기본 정보 및 단가를 수정합니다</p>
+      </div>
+      <form id="yori-course-form" class="editor-form">
+        <input type="hidden" id="edit-course-code" value="">
+        
+        <div class="form-group">
+          <label for="course-title">코스명</label>
+          <input type="text" id="course-title" placeholder="코스명을 입력하세요" required>
+        </div>
+        
+        <div class="form-group-row">
+          <div class="form-group half">
+            <label for="course-badge">요약 배지 텍스트</label>
+            <input type="text" id="course-badge" placeholder="실속 한식 한 상" required>
+          </div>
+          <div class="form-group half">
+            <label for="course-price">1인당 단가 (원)</label>
+            <input type="number" id="course-price" placeholder="30000" min="1000" required>
+          </div>
+        </div>
+        
+        <div class="form-group">
+          <label for="course-desc">코스 상세 설명</label>
+          <textarea id="course-desc" rows="3" placeholder="코스에 대한 자세한 설명을 입력하세요" required></textarea>
+        </div>
+        
+        <div class="form-group">
+          <label for="course-highlights">코스 핵심 특징 목록 (엔터로 구분하여 입력)</label>
+          <textarea id="course-highlights" rows="4" placeholder="예시:&#10;과일 연육 갈비찜&#10;제철 맑은 나물 국&#10;산지 제철 무침 5종" required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>대표 이미지 선택</label>
+          <div class="image-selector-grid" id="course-image-selector-grid"></div>
+          <div class="custom-image-url-group" id="course-custom-image-url-group" style="display: none; margin-top: 0.8rem;">
+            <input type="url" id="course-custom-image-url" placeholder="https://example.com/image.jpg">
+          </div>
+        </div>
+
+        <div class="editor-buttons">
+          <button type="submit" class="btn-editor-submit font-serif" id="btn-course-editor-submit">수정 완료</button>
+          <button type="button" class="btn-editor-cancel modal-close-trigger">편집 취소</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3B. Menu Item Editor Modal (For Admin Create & Edit Menu) -->
+  <div class="modal" id="menu-item-editor-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content blog-editor-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="editor-modal-header">
+        <h3 class="font-serif" id="menu-item-modal-title">개별 상세 메뉴 등록 (관리자)</h3>
+        <p class="editor-subtitle">갤러리에 표시될 개별 한식 단품 요리를 등록/수정합니다</p>
+      </div>
+      <form id="yori-menu-item-form" class="editor-form">
+        <input type="hidden" id="edit-menu-item-id" value="">
+        
+        <div class="form-group">
+          <label for="menu-item-title">메뉴명 (요리 이름)</label>
+          <input type="text" id="menu-item-title" placeholder="계절 해풍 달래 두부선" required>
+        </div>
+        
+        <div class="form-group">
+          <label for="menu-item-category">카테고리</label>
+          <select id="menu-item-category" required>
+            <option value="appetizer">전채 요리 (Appetizers)</option>
+            <option value="main">메인 고기 요리 (Mains)</option>
+            <option value="side">정찬 & 식사류 (Sides)</option>
+            <option value="dessert">전통 다도 후식 (Desserts)</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label for="menu-item-desc">메뉴 소개글 (셰프 조리 철학 등)</label>
+          <textarea id="menu-item-desc" rows="3" placeholder="이 요리의 특징과 조리 철학을 입력하세요" required></textarea>
+        </div>
+        
+        <div class="form-group">
+          <label for="menu-item-ingredients">상세 원재료 및 원산지 정보</label>
+          <input type="text" id="menu-item-ingredients" placeholder="예: 국산백태콩, 태안 달래, 전통 압착 참기름..." required>
+        </div>
+
+        <div class="form-group">
+          <label>대표 이미지 선택</label>
+          <div class="image-selector-grid" id="menu-item-image-selector-grid"></div>
+          <div class="custom-image-url-group" id="menu-item-custom-image-url-group" style="display: none; margin-top: 0.8rem;">
+            <input type="url" id="menu-item-custom-image-url" placeholder="https://example.com/image.jpg">
+          </div>
+        </div>
+
+        <div class="editor-buttons">
+          <button type="submit" class="btn-editor-submit font-serif" id="btn-menu-item-submit">메뉴 저장</button>
+          <button type="button" class="btn-editor-cancel modal-close-trigger">저장 취소</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -257,6 +525,132 @@
           <button class="btn-receipt-confirm font-serif" id="btn-receipt-confirm">예약 확인 완료</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 5. Premium Option Editor Modal (For Admin Create & Edit Booking options) -->
+  <div class="modal" id="option-editor-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content blog-editor-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="editor-modal-header">
+        <h3 class="font-serif" id="option-modal-title">추가 명품 옵션 등록 (관리자)</h3>
+        <p class="editor-subtitle">실시간 견적서에 표시될 케이터링 명품 추가 옵션을 편집합니다</p>
+      </div>
+      <form id="yori-option-form" class="editor-form">
+        <input type="hidden" id="edit-option-id" value="">
+        
+        <div class="form-group-row">
+          <div class="form-group half">
+            <label for="option-code">옵션 코드 (고유 영문 키)</label>
+            <input type="text" id="option-code" placeholder="예: shuttleBus" required>
+          </div>
+          <div class="form-group half">
+            <label for="option-name">옵션 이름 (화면 노출용)</label>
+            <input type="text" id="option-name" placeholder="예: 하객 전용 고급 셔틀버스" required>
+          </div>
+        </div>
+        
+        <div class="form-group-row">
+          <div class="form-group half">
+            <label for="option-type">가격 모델 구분</label>
+            <select id="option-type" required>
+              <option value="fixed">Fixed (회당 고정 요금)</option>
+              <option value="perGuest">perGuest (1인당 가산 요금)</option>
+            </select>
+          </div>
+          <div class="form-group half">
+            <label for="option-price">옵션 단가 (원)</label>
+            <input type="number" id="option-price" placeholder="150000" min="0" required>
+          </div>
+        </div>
+        
+        <div class="form-group">
+          <label for="option-desc">옵션 요약 설명</label>
+          <textarea id="option-desc" rows="3" placeholder="예: 식사가 끝난 후 손님들이 편리하게 전철역까지 이동하실 수 있도록 25인승 버스를 3회 왕복 운행합니다." required></textarea>
+        </div>
+
+        <div class="editor-buttons">
+          <button type="submit" class="btn-editor-submit font-serif" id="btn-option-submit">옵션 저장</button>
+          <button type="button" class="btn-editor-cancel modal-close-trigger">저장 취소</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 6. Booking Field Editor Modal (For Admin Create & Edit Booking Form Fields) -->
+  <div class="modal" id="field-editor-modal">
+    <div class="modal-overlay modal-close-trigger"></div>
+    <div class="modal-content blog-editor-card glass-card">
+      <button class="modal-close modal-close-trigger" aria-label="모달 닫기">&times;</button>
+      <div class="editor-modal-header">
+        <h3 class="font-serif" id="field-modal-title">예약 입력 항목 등록 (관리자)</h3>
+        <p class="editor-subtitle">실시간 예약 페이지의 '예약 신청자 인적 사항'에 들어갈 입력 필드를 설정합니다</p>
+      </div>
+      <form id="yori-field-form" class="editor-form">
+        <input type="hidden" id="edit-field-id-key" value="">
+        
+        <div class="form-group-row">
+          <div class="form-group half">
+            <label for="field-id">고유 키 (영문 ID)</label>
+            <input type="text" id="field-id" placeholder="예: companyName" required>
+          </div>
+          <div class="form-group half">
+            <label for="field-label">항목 명칭 (화면 표시용 라벨)</label>
+            <input type="text" id="field-label" placeholder="예: 회사명 (단체 예약 시)" required>
+          </div>
+        </div>
+        
+        <div class="form-group-row">
+          <div class="form-group half">
+            <label for="field-type">입력 유형</label>
+            <select id="field-type" required>
+              <option value="text">text (한 줄 텍스트)</option>
+              <option value="tel">tel (연락처/전화번호)</option>
+              <option value="date">date (날짜 선택기)</option>
+              <option value="select">select (드롭다운 선택지)</option>
+              <option value="textarea">textarea (여러 줄 입력창)</option>
+            </select>
+          </div>
+          <div class="form-group half">
+            <label for="field-width">화면 배치 너비</label>
+            <select id="field-width" required>
+              <option value="half">half (한 행에 2칸 배치)</option>
+              <option value="full">full (한 행을 전부 차지)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" id="field-options-group" style="display: none;">
+          <label for="field-options">드롭다운 선택지 목록 (쉼표와 수직바 형식으로 입력)</label>
+          <textarea id="field-options" rows="3" placeholder="예: guest|손님, vip|VIP 바이어, member|일반 회원"></textarea>
+        </div>
+        
+        <div class="form-group">
+          <label for="field-placeholder">입력 플레이스홀더 (Placeholder)</label>
+          <input type="text" id="field-placeholder" placeholder="예: 회사명을 입력해주세요 (개인은 공란)">
+        </div>
+
+        <div class="form-group-row" style="margin-top: 1rem; gap: 2rem; display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap;">
+          <div class="form-group checkbox-group" style="margin-bottom: 0; width: auto; flex: none;">
+            <label class="premium-checkbox-label" style="padding: 0.6rem 1rem;">
+              <input type="checkbox" id="field-required">
+              <span class="checkbox-text font-serif" style="font-size: 0.85rem;">⚠️ 필수 입력 항목으로 지정</span>
+            </label>
+          </div>
+          <div class="form-group checkbox-group" style="margin-bottom: 0; width: auto; flex: none;">
+            <label class="premium-checkbox-label" style="padding: 0.6rem 1rem;">
+              <input type="checkbox" id="field-enabled" checked>
+              <span class="checkbox-text font-serif" style="font-size: 0.85rem;">👀 예약 신청 화면에 노출</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="editor-buttons">
+          <button type="submit" class="btn-editor-submit font-serif" id="btn-field-submit">입력 항목 저장</button>
+          <button type="button" class="btn-editor-cancel modal-close-trigger">저장 취소</button>
+        </div>
+      </form>
     </div>
   </div>
 
