@@ -269,9 +269,9 @@ const SLIDER_SETTINGS = {};
 const DEFAULT_BOOKING_FIELDS = [
   { id: 'name', label: '예약자명', type: 'text', placeholder: '홍길동', required: true, enabled: true, width: 'half', options: '' },
   { id: 'phone', label: '연락처', type: 'tel', placeholder: '010-0000-0000', required: true, enabled: true, width: 'half', options: '' },
-  { id: 'date', label: '행사 희망 날짜', type: 'date', placeholder: '', required: true, enabled: true, width: 'half', options: '' },
-  { id: 'time', label: '서빙 시작 희망 시간', type: 'select', placeholder: '', required: true, enabled: true, width: 'half', options: '11:30|오전 11시 30분 (점심),12:30|오후 12시 30분 (점심),13:30|오후 1시 30분 (점심),17:30|오후 5시 30분 (저녁),18:30|오후 6시 30분 (저녁),19:30|오후 7시 30분 (저녁)' },
-  { id: 'address', label: '행사 장소 주소 (자택 또는 대관 행사장)', type: 'text', placeholder: '서울특별시 종로구 삼청로 12 갤러리 2층', required: true, enabled: true, width: 'full', options: '' },
+  { id: 'date', label: '행사 희망 일정', type: 'date', placeholder: '', required: true, enabled: true, width: 'half', options: '' },
+  { id: 'time', label: '식사 시작 시간', type: 'select', placeholder: '', required: true, enabled: true, width: 'half', options: '' },
+  { id: 'address', label: '행사 장소', type: 'select', placeholder: '', required: true, enabled: true, width: 'full', options: 'yenuPlace|[공간 대여] 예누 Place,custom|[개인 출장] 직접 입력 (고객이 원하는 장소)' },
   { id: 'requests', label: '추가 특별 요청 사항 (원하는 음식 조절, 못 드시는 식재료 피드백 등)', type: 'textarea', placeholder: '참석 내빈 중 땅콩 알레르기가 있으신 분이 계십니다. 혹은 싱겁게 조리를 요청합니다.', required: false, enabled: true, width: 'full', options: '' }
 ];
 
@@ -302,13 +302,34 @@ function initEstimateDB() {
   Object.keys(SLIDER_SETTINGS).forEach(k => delete SLIDER_SETTINGS[k]);
   Object.assign(SLIDER_SETTINGS, savedSettings);
 
-  // 4. BOOKING_FIELDS
+  // 4. BOOKING_FIELDS (Enforce sync for premium upgrades)
   if (!localStorage.getItem('yori_booking_fields')) {
     localStorage.setItem('yori_booking_fields', JSON.stringify(DEFAULT_BOOKING_FIELDS));
   }
   const savedFields = JSON.parse(localStorage.getItem('yori_booking_fields'));
+  
+  // Ensure schema updates apply to old saved local DB
+  const dateField = savedFields.find(f => f.id === 'date');
+  if (dateField) {
+    dateField.label = '행사 희망 일정';
+    dateField.type = 'date';
+  }
+  const timeField = savedFields.find(f => f.id === 'time');
+  if (timeField) {
+    timeField.label = '식사 시작 시간';
+    timeField.type = 'select';
+    timeField.options = '';
+  }
+  const addressField = savedFields.find(f => f.id === 'address');
+  if (addressField) {
+    addressField.label = '행사 장소';
+    addressField.type = 'select';
+    addressField.options = 'yenuPlace|[공간 대여] 예누 Place,custom|[개인 출장] 직접 입력 (고객이 원하는 장소)';
+  }
+  
   BOOKING_FIELDS.length = 0;
   BOOKING_FIELDS.push(...savedFields);
+  localStorage.setItem('yori_booking_fields', JSON.stringify(BOOKING_FIELDS)); // Apply schema sync globally
 }
 
 function saveEstimateDB() {
@@ -597,9 +618,9 @@ function navigateTo(tabName) {
   // Update browser document title for SEO
   const titleMap = {
     home: '요리소리 - 정갈한 프리미엄 한식 케이터링',
-    menu: '요리소리 코스 & 메뉴 안내 - 정갈한 3대 구성',
-    booking: '요리소리 실시간 견적 및 예약 - 정산 시뮬레이션',
-    blog: '요리소리 매거진 블로그 - 푸드 매거진',
+    menu: '요리소리 메뉴 안내 - 정갈한 3대 구성',
+    booking: '요리소리 실시간 견적 & 예약 - 정산 시뮬레이션',
+    blog: '요리소리 매거진 - 푸드 매거진',
     admin: '요리소리 관리자 페이지 - 통합 운영 대시보드'
   };
   document.title = titleMap[tabName] || '요리소리';
@@ -664,9 +685,9 @@ function renderGNB() {
   if (navList) {
     navList.innerHTML = `
       <li><button class="nav-link ${state.currentTab === 'home' ? 'active' : ''}" id="nav-home" data-tab="home">홈</button></li>
-      <li><button class="nav-link ${state.currentTab === 'menu' ? 'active' : ''}" id="nav-menu" data-tab="menu">코스 & 메뉴</button></li>
-      <li><button class="nav-link ${state.currentTab === 'booking' ? 'active' : ''}" id="nav-booking" data-tab="booking">실시간 견적 • 예약</button></li>
+      <li><button class="nav-link ${state.currentTab === 'menu' ? 'active' : ''}" id="nav-menu" data-tab="menu">메뉴 안내</button></li>
       <li><button class="nav-link ${state.currentTab === 'blog' ? 'active' : ''}" id="nav-blog" data-tab="blog">요리소리 매거진</button></li>
+      <li><button class="nav-link ${state.currentTab === 'booking' ? 'active' : ''}" id="nav-booking" data-tab="booking">실시간 견적 & 예약</button></li>
       ${isAdmin ? `<li><button class="nav-link ${state.currentTab === 'admin' ? 'active' : ''}" id="nav-admin" data-tab="admin" style="color: var(--point-red); font-weight: 600;">관리자 페이지</button></li>` : ''}
     `;
   }
@@ -675,9 +696,9 @@ function renderGNB() {
   if (drawerList) {
     drawerList.innerHTML = `
       <li><button class="drawer-link ${state.currentTab === 'home' ? 'active' : ''}" id="mob-home" data-tab="home">홈</button></li>
-      <li><button class="drawer-link ${state.currentTab === 'menu' ? 'active' : ''}" id="mob-menu" data-tab="menu">코스 & 메뉴</button></li>
-      <li><button class="drawer-link ${state.currentTab === 'booking' ? 'active' : ''}" id="mob-booking" data-tab="booking">실시간 견적 • 예약</button></li>
+      <li><button class="drawer-link ${state.currentTab === 'menu' ? 'active' : ''}" id="mob-menu" data-tab="menu">메뉴 안내</button></li>
       <li><button class="drawer-link ${state.currentTab === 'blog' ? 'active' : ''}" id="mob-blog" data-tab="blog">요리소리 매거진</button></li>
+      <li><button class="drawer-link ${state.currentTab === 'booking' ? 'active' : ''}" id="mob-booking" data-tab="booking">실시간 견적 & 예약</button></li>
       ${isAdmin ? `<li><button class="drawer-link ${state.currentTab === 'admin' ? 'active' : ''}" id="mob-admin" data-tab="admin" style="color: var(--point-red); font-weight: 600;">관리자 페이지</button></li>` : ''}
     `;
   }
@@ -739,8 +760,7 @@ function getHomeHTML() {
         <h1 class="hero-title font-serif">눈으로 맛보고 소리로 즐기는<br>정갈한 한 상</h1>
         <p class="hero-desc">엄선한 지리산 제철 나물과 비법 3년 숙성 된장, 가마솥 가열 조리법으로 격식 있는 현대적 모임에 어울리는 최상의 한식 케이터링을 선사합니다.</p>
         <div class="hero-ctas">
-          <button class="btn-hero-primary font-serif" id="btn-hero-book">실시간 견적 • 예약</button>
-          <button class="btn-hero-secondary" id="btn-hero-menu">코스 구성 보기</button>
+          <button class="btn-hero-primary font-serif" id="btn-hero-menu">코스 구성 보기</button>
         </div>
       </div>
     </section>
@@ -834,7 +854,6 @@ function getHomeHTML() {
 }
 
 function bindHomeEvents() {
-  document.getElementById('btn-hero-book').addEventListener('click', () => navigateTo('booking'));
   document.getElementById('btn-hero-menu').addEventListener('click', () => navigateTo('menu'));
   
   document.querySelectorAll('[data-course-btn]').forEach(btn => {
@@ -1003,6 +1022,49 @@ function renderSingleFieldHTML(f, layoutWidth) {
   let inputHTML = '';
   if (f.type === 'textarea') {
     inputHTML = `<textarea id="book-${f.id}" rows="4" placeholder="${f.placeholder || ''}" ${requiredAttr}></textarea>`;
+  } else if (f.id === 'time') {
+    // Generate streamlined 10:00 AM - 8:00 PM custom selector options (every 30 mins)
+    let customOptionsHTML = '<option value="">-- 원하는 시간 직접 선택 --</option>';
+    for (let h = 10; h <= 20; h++) {
+      const padHour = String(h).padStart(2, '0');
+      const ampm = h < 12 ? '오전' : '오후';
+      const displayHour = h <= 12 ? h : h - 12;
+      
+      customOptionsHTML += `<option value="${padHour}:00">${ampm} ${displayHour}시 00분</option>`;
+      if (h < 20) {
+        customOptionsHTML += `<option value="${padHour}:30">${ampm} ${displayHour}시 30분</option>`;
+      }
+    }
+    customOptionsHTML += `<option value="custom">[그 외 원하는 시간] 직접 입력</option>`;
+    
+    inputHTML = `
+      <input type="hidden" id="book-time" value="" ${requiredAttr}>
+      <div class="custom-time-picker-wrapper" style="width: 100%;">
+        <select id="book-time-custom" class="time-custom-select">
+          ${customOptionsHTML}
+        </select>
+      </div>
+      <div class="time-detail-container" id="time-detail-wrap" style="display: none; margin-top: 0.8rem; width: 100%;">
+        <input type="text" id="book-time-detail" class="time-detail-input" placeholder="예: 오전 9시 30분, 밤 9시 등 원하는 시간 입력">
+      </div>
+    `;
+  } else if (f.id === 'address') {
+    // Condition-based drop-down address builder
+    const optList = (f.options || '').split(',').map(o => {
+      const parts = o.split('|');
+      const val = parts[0];
+      const lbl = parts[1] || parts[0];
+      return `<option value="${val}">${lbl}</option>`;
+    }).join('');
+    
+    inputHTML = `
+      <select id="book-address" ${requiredAttr}>
+        ${optList}
+      </select>
+      <div class="address-detail-container" id="address-detail-wrap" style="display: none;">
+        <input type="text" id="book-address-detail" class="address-detail-input" placeholder="예: 경남 진주시 개양로 112 줌테라스 2층 214호 성장홀">
+      </div>
+    `;
   } else if (f.type === 'select') {
     const optList = (f.options || '').split(',').map(o => {
       const parts = o.split('|');
@@ -1320,6 +1382,79 @@ function bindBookingEvents() {
       updateInvoice();
     });
   });
+
+  // Address Select change detection & Detail toggle
+  const addressSelect = document.getElementById('book-address');
+  if (addressSelect) {
+    const detailContainer = document.getElementById('address-detail-wrap');
+    
+    // Auto status initialization
+    if (detailContainer) {
+      detailContainer.style.display = addressSelect.value === 'custom' ? 'block' : 'none';
+      const detailInput = document.getElementById('book-address-detail');
+      if (detailInput) {
+        detailInput.required = addressSelect.value === 'custom';
+      }
+    }
+    
+    addressSelect.addEventListener('change', (e) => {
+      if (detailContainer) {
+        detailContainer.style.display = e.target.value === 'custom' ? 'block' : 'none';
+        const detailInput = document.getElementById('book-address-detail');
+        if (detailInput) {
+          detailInput.required = e.target.value === 'custom';
+          if (e.target.value === 'custom') {
+            detailInput.focus();
+          }
+        }
+      }
+    });
+  }
+
+  // Time selector value synchronizer
+  const customTimeSelect = document.getElementById('book-time-custom');
+  const customTimeDetailWrap = document.getElementById('time-detail-wrap');
+  const customTimeDetailInput = document.getElementById('book-time-detail');
+
+  if (customTimeSelect) {
+    customTimeSelect.addEventListener('change', (e) => {
+      const val = e.target.value;
+      const timeInput = document.getElementById('book-time');
+      
+      if (val === 'custom') {
+        if (customTimeDetailWrap) {
+          customTimeDetailWrap.style.display = 'block';
+        }
+        if (customTimeDetailInput) {
+          customTimeDetailInput.required = true;
+          customTimeDetailInput.focus();
+          if (timeInput) {
+            timeInput.value = customTimeDetailInput.value;
+          }
+        }
+      } else {
+        if (customTimeDetailWrap) {
+          customTimeDetailWrap.style.display = 'none';
+        }
+        if (customTimeDetailInput) {
+          customTimeDetailInput.value = '';
+          customTimeDetailInput.required = false;
+        }
+        if (timeInput) {
+          timeInput.value = val;
+        }
+      }
+    });
+  }
+
+  if (customTimeDetailInput) {
+    customTimeDetailInput.addEventListener('input', (e) => {
+      const timeInput = document.getElementById('book-time');
+      if (timeInput) {
+        timeInput.value = e.target.value.trim();
+      }
+    });
+  }
 
   // Initialize invoice render
   updateInvoice();
@@ -1709,7 +1844,37 @@ function triggerPaymentSimulator(e) {
   for (const f of enabledFields) {
     const el = document.getElementById(`book-${f.id}`);
     if (el) {
-      const val = el.value.trim();
+      let val = el.value.trim();
+      
+      // Special address builder and validation
+      if (f.id === 'address') {
+        if (val === 'yenuPlace') {
+          val = '[공간 대여] 예누 Place';
+        } else if (val === 'custom') {
+          const detailEl = document.getElementById('book-address-detail');
+          const detailVal = detailEl ? detailEl.value.trim() : '';
+          if (!detailVal) {
+            missingField = { id: 'address-detail', label: '상세 출장 장소 주소', required: true };
+            break;
+          }
+          val = `[개인 출장] ${detailVal}`;
+        }
+      }
+      
+      // Special time builder and validation
+      if (f.id === 'time') {
+        const customTimeSelect = document.getElementById('book-time-custom');
+        if (customTimeSelect && customTimeSelect.value === 'custom') {
+          const detailEl = document.getElementById('book-time-detail');
+          const detailVal = detailEl ? detailEl.value.trim() : '';
+          if (!detailVal) {
+            missingField = { id: 'time-detail', label: '상세 식사 시작 시간', required: true };
+            break;
+          }
+          val = detailVal;
+        }
+      }
+      
       if (f.required && !val) {
         missingField = f;
         break;
@@ -1721,7 +1886,13 @@ function triggerPaymentSimulator(e) {
   if (missingField) {
     alert(`필수 입력 항목인 [${missingField.label}] 칸을 작성해 주세요.`);
     document.getElementById('yori-booking-form').scrollIntoView({ behavior: 'smooth' });
-    const el = document.getElementById(`book-${missingField.id}`);
+    let focusId = `book-${missingField.id}`;
+    if (missingField.id === 'address-detail') {
+      focusId = 'book-address-detail';
+    } else if (missingField.id === 'time-detail') {
+      focusId = 'book-time-detail';
+    }
+    const el = document.getElementById(focusId);
     if (el) el.focus();
     return;
   }
@@ -1908,7 +2079,16 @@ function showReceiptScreen() {
   enabledFields.forEach(f => {
     const el = document.getElementById(`book-${f.id}`);
     if (el) {
-      customData[f.id] = el.value.trim();
+      let val = el.value.trim();
+      if (f.id === 'address') {
+        if (val === 'yenuPlace') {
+          val = '[공간 대여] 예누 Place';
+        } else if (val === 'custom') {
+          const detailEl = document.getElementById('book-address-detail');
+          val = detailEl ? `[개인 출장] ${detailEl.value.trim()}` : '[개인 출장]';
+        }
+      }
+      customData[f.id] = val;
     }
   });
 
